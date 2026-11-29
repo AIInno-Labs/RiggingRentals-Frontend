@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -11,8 +11,7 @@ import { DetailList, EmptyState, Note, PageHeader, Panel, PanelHeader, StackedCe
 import { ConfirmDialog, SidePanel } from "@/features/super-admin/components/common/overlays";
 import { UrlSearchInput, UrlStatusSelect, useUrlParams } from "@/features/super-admin/components/common/url-filters";
 import { PrivilegeFormDialog } from "@/features/super-admin/components/privileges/privilege-form-dialog";
-import { setPrivilegeActiveAction } from "@/features/super-admin/actions/privileges";
-import { listPrivilegesDirect } from "@/features/super-admin/api/client/browser-api";
+import { deletePrivilegeAction, setPrivilegeActiveAction } from "@/features/super-admin/actions/privileges";
 import { COPY } from "@/features/super-admin/constants/copy";
 import { PRIVILEGE_TYPES, PRIVILEGE_TYPE_ORDER } from "@/features/super-admin/constants/domain";
 import { QUERY } from "@/features/super-admin/constants/routes";
@@ -23,32 +22,19 @@ const T = COPY.privileges;
 export function PrivilegesTable({
   list: initialList,
   type,
-  filters,
 }: {
   list: PrivilegeList;
   type: PrivilegeType | "all";
-  /** Re-fetched client-side on mount so the call is visible in DevTools — see browser-api.ts. */
-  filters: PrivilegeFilters;
+  /** Current URL filters (the page already applied them). */
+  filters?: PrivilegeFilters;
 }) {
   const { update } = useUrlParams();
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [form, setForm] = useState<{ open: boolean; privilege?: Privilege; key: number }>({ open: false, key: 0 });
   const [confirming, setConfirming] = useState<Privilege | null>(null);
+  const [deleting, setDeleting] = useState<Privilege | null>(null);
   const [pending, startTransition] = useTransition();
-  const [list, setList] = useState(initialList);
-
-  // The page above already fetched this server-side for first paint (and
-  // again after any mutation, via revalidatePath — that's what updates
-  // `initialList`). This re-fetches the same data directly from the browser
-  // to the Rigg Rental backend on top of that, purely so the call is visible
-  // in the Network tab — see browser-api.ts.
-  useEffect(() => {
-    setList(initialList);
-    listPrivilegesDirect(filters)
-      .then(setList)
-      .catch((err) => console.error("[super-admin] direct privileges fetch failed", err));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialList, filters.q, filters.type, filters.status]);
+  const list = initialList;
 
   // Read from the latest list so the panel reflects saved changes.
   const selected = list.items.find((p) => p.code === selectedCode) ?? null;
@@ -63,6 +49,16 @@ export function PrivilegesTable({
     });
   }
   const toggleActive = (p: Privilege) => (p.active ? setConfirming(p) : setActive(p, true));
+
+  function remove(p: Privilege) {
+    startTransition(async () => {
+      const result = await deletePrivilegeAction(p.code);
+      if (!result.success) return void toast.error(result.error.message);
+      toast.success(`${p.code} deleted`);
+      setDeleting(null);
+      setSelectedCode(null);
+    });
+  }
 
   const typeOptions = (["all", ...PRIVILEGE_TYPE_ORDER] as const).map((t) => ({
     value: t,
@@ -153,6 +149,11 @@ export function PrivilegesTable({
               <Button variant={selected.active ? "destructive" : "outline"} disabled={pending} onClick={() => toggleActive(selected)}>
                 {selected.active ? COPY.common.deactivate : COPY.common.activate}
               </Button>
+              {selected.type !== "ACTION" ? (
+                <Button variant="outline" disabled={pending} onClick={() => setDeleting(selected)}>
+                  Delete
+                </Button>
+              ) : null}
               <span className="flex-1" />
               <Button onClick={() => openForm(selected)}>{COPY.common.edit}</Button>
             </>
@@ -179,6 +180,17 @@ export function PrivilegesTable({
         destructive
         pending={pending}
         onConfirm={() => confirming && setActive(confirming, false)}
+      />
+
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title={deleting ? `Delete ${deleting.code}?` : ""}
+        body="This removes the privilege from the catalog for good. It can't be deleted while any role still uses it; deactivate it instead."
+        confirmLabel="Delete"
+        destructive
+        pending={pending}
+        onConfirm={() => deleting && remove(deleting)}
       />
     </>
   );

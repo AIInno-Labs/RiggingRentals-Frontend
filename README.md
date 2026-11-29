@@ -1,6 +1,6 @@
 # Rigging Rental ERP
 
-Single-tenant equipment rental ERP — Next.js App Router, Supabase (`rental` schema), Tailwind, Shadcn UI.
+Equipment rental ERP — Next.js App Router, Tailwind, Shadcn UI. All data and sign-in come from the Rigg Rental Spring Boot API (`Rigg-Rental-Backend`).
 
 ## What leading RMS have vs this MVP
 
@@ -38,14 +38,16 @@ npm install
 npm run dev
 ```
 
-**Required:** Supabase → API → Exposed schemas → add `rental`.
+**Required:** the Rigg Rental backend running (default `http://localhost:8080/api/v1`), with
+`RIGG_RENTAL_API_URL` and `NEXT_PUBLIC_RIGG_RENTAL_API_URL` set in `.env.local` (see `.env.local.example`).
 
-Create a user in Auth, then:
+Sign in on `/login`:
+- the platform Super Admin lands on `/super-admin`;
+- an organization user (created by the Super Admin) lands on the rental desk.
 
-```sql
-UPDATE rental.profiles SET role = 'super_admin', full_name = 'Admin'
-WHERE id = '<auth-user-uuid>';
-```
+Parts of the rental desk whose backend endpoints don't exist yet show empty lists, and their
+save buttons show a "not possible right now" message. Search the code for `TODO(backend)` to
+see each missing endpoint (`src/features/ops/api/` holds the data functions to wire).
 
 ## Demo seed (already loaded)
 

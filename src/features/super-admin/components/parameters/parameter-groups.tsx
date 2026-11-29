@@ -3,13 +3,14 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { OnOffBadge, ToneBadge } from "@/features/super-admin/components/common/badges";
 import { ClickableRow } from "@/features/super-admin/components/common/clickable-row";
 import { Panel, PanelHeader } from "@/features/super-admin/components/common/layout-parts";
 import { ParameterFormDialog } from "@/features/super-admin/components/parameters/parameter-form-dialog";
 import { ParameterValue } from "@/features/super-admin/components/parameters/parameter-value";
-import { testParameterGroupAction } from "@/features/super-admin/actions/parameters";
+import { setParameterOrgEditableAction, testParameterGroupAction } from "@/features/super-admin/actions/parameters";
 import { COPY } from "@/features/super-admin/constants/copy";
 import type { OrganizationOption, ParameterGroupId, ParameterGroupView, ParameterView } from "@/features/super-admin/types";
 
@@ -20,6 +21,18 @@ const displayValue = (p: ParameterView) => (p.type === "secret" ? p.maskedValue 
 export function ParameterGroups({ groups, organization }: { groups: ParameterGroupView[]; organization?: OrganizationOption }) {
   const [editing, setEditing] = useState<{ key: string; open: boolean; seq: number } | null>(null);
   const [testing, startTest] = useTransition();
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [, startOrgEditable] = useTransition();
+
+  function setOrgEditable(p: ParameterView, editable: boolean) {
+    setSavingKey(p.key);
+    startOrgEditable(async () => {
+      const result = await setParameterOrgEditableAction(p.key, editable);
+      setSavingKey(null);
+      if (!result.success) return void toast.error(result.error.message);
+      toast.success(editable ? T.toast.orgEditableOn(p.label) : T.toast.orgEditableOff(p.label));
+    });
+  }
 
   const editingGroup = editing ? groups.find((g) => g.items.some((i) => i.key === editing.key)) : undefined;
   const editingParam = editingGroup?.items.find((i) => i.key === editing?.key);
@@ -59,6 +72,11 @@ export function ParameterGroups({ groups, organization }: { groups: ParameterGro
                   <TableHead>{T.columns.parameter}</TableHead>
                   <TableHead>{T.columns.value}</TableHead>
                   <TableHead>{organization ? T.columns.comesFrom : T.columns.overriddenBy}</TableHead>
+                  {organization ? null : (
+                    <TableHead className="whitespace-nowrap" title={T.orgEditableHint}>
+                      {T.columns.orgEditable}
+                    </TableHead>
+                  )}
                   <TableHead className="w-px" />
                 </TableRow>
               </TableHeader>
@@ -93,6 +111,17 @@ export function ParameterGroups({ groups, organization }: { groups: ParameterGro
                         <span className="text-muted-foreground">{COPY.common.none}</span>
                       )}
                     </TableCell>
+                    {organization ? null : (
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Switch
+                          checked={p.orgEditable}
+                          disabled={savingKey === p.key}
+                          onCheckedChange={(checked) => setOrgEditable(p, checked)}
+                          aria-label={`${T.columns.orgEditable}: ${p.label}`}
+                          title={T.orgEditableHint}
+                        />
+                      </TableCell>
+                    )}
                     <TableCell>
                       <Button size="sm" variant="outline" onClick={() => openEdit(p.key)}>
                         {COPY.common.edit}

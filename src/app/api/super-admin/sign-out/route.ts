@@ -1,15 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { signOutSuperAdmin } from "@/features/super-admin/auth/sign-in";
+import { SESSION_COOKIES } from "@/lib/api/browser-session";
 
 /**
- * Ends the Super Admin session and goes back to the shared login page.
- * Also used when the backend rejects a session (see app/super-admin/layout.tsx),
- * because a Server Component can't delete cookies itself.
+ * Ends the session (Super Admin or organization user) by clearing the session
+ * cookies, then goes to the login page. No backend call. Used by sign-out
+ * links and when a session is no longer valid.
  */
 export async function GET(request: NextRequest) {
-  await signOutSuperAdmin();
   const url = request.nextUrl.clone();
   url.pathname = "/login";
   url.search = "";
-  return NextResponse.redirect(url);
+  const res = NextResponse.redirect(url);
+  for (const name of SESSION_COOKIES) res.cookies.delete(name);
+  return res;
 }

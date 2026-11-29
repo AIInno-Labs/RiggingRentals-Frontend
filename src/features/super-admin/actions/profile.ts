@@ -1,5 +1,3 @@
-"use server";
-
 import { superAdminApi } from "@/features/super-admin/api";
 import { execute, query, runAction } from "@/features/super-admin/actions/run-action";
 import { changePasswordSchema, mfaCodeSchema, profileSchema } from "@/features/super-admin/schemas";

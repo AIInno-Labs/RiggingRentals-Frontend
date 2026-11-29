@@ -1,5 +1,3 @@
-import "server-only";
-
 import { ApiError } from "@/features/super-admin/api/contract";
 import { request } from "@/features/super-admin/api/http/client";
 import { formatCatalogDimensions, parseDimensions } from "@/features/catalog/dimensions-spec";

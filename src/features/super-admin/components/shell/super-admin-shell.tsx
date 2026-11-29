@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandLogo } from "@/components/brand-logo";
@@ -10,6 +10,8 @@ import { CountBubble } from "@/features/super-admin/components/common/badges";
 import { COPY } from "@/features/super-admin/constants/copy";
 import { NAV_ITEMS, QUERY, SA_ROUTES, SIGN_OUT_HREF, type NavItem } from "@/features/super-admin/constants/routes";
 import { cn } from "@/lib/utils";
+import { superAdminApi } from "@/features/super-admin/api";
+import { useDataVersion } from "@/lib/data/refresh";
 
 export type NavBadges = Partial<Record<NonNullable<NavItem["badgeKey"]>, number>>;
 
@@ -45,8 +47,28 @@ function HeaderFind() {
   );
 }
 
-export function SuperAdminShell({ userName, badges, children }: { userName: string; badges: NavBadges; children: ReactNode }) {
+/** Sidebar counts (e.g. missing parameters), loaded from the API in the browser and refreshed after saves. */
+function useNavBadges(): NavBadges {
+  const version = useDataVersion();
+  const [badges, setBadges] = useState<NavBadges>({});
+  useEffect(() => {
+    let cancelled = false;
+    superAdminApi
+      .getNavBadges()
+      .then((b) => {
+        if (!cancelled) setBadges(b);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [version]);
+  return badges;
+}
+
+export function SuperAdminShell({ userName, children }: { userName: string; children: ReactNode }) {
   const pathname = usePathname();
+  const badges = useNavBadges();
   const badge = (item: NavItem) => (item.badgeKey ? (badges[item.badgeKey] ?? 0) : 0);
 
   return (

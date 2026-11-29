@@ -16,6 +16,14 @@ export type Profile = {
   updated_at: string;
 };
 
+/** What each role is called in the UI. (`super_admin` is the organization's admin, not the platform Super Admin.) */
+export const ROLE_LABELS: Record<AppRole, string> = {
+  super_admin: "Org Admin",
+  sales: "Sales",
+  workshop: "Workshop",
+  finance: "Finance",
+};
+
 export function isAppRole(value: string): value is AppRole {
   return (APP_ROLES as readonly string[]).includes(value);
 }

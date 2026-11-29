@@ -1,41 +1,23 @@
-import { notFound } from "next/navigation";
+"use client";
+
+import { clientPage, pageNotFound } from "@/lib/data/client-page";
 import Link from "next/link";
-import { rentalDb } from "@/lib/supabase/rental-db";
-import { catalogLabel } from "@/lib/supabase/relations";
+import { catalogLabel } from "@/lib/values";
+import { getOrderDetail } from "@/features/ops/api/orders-api";
 import { PrintShell } from "@/features/documents/print-shell";
 import { parseDimensions } from "@/features/catalog/dimensions-spec";
 import { PrintDocumentButton } from "@/features/documents/print-document-button";
 import { formatAuDate } from "@/features/documents/company-profile";
 
-export default async function PickingSlipPage({
+async function PickingSlipPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const db = await rentalDb();
-  const { data: order } = await db
-    .from("orders")
-    .select("*, clients(company_name, contact_name)")
-    .eq("id", id)
-    .maybeSingle();
-  if (!order) notFound();
-
-  const { data: items } = await db
-    .from("order_items")
-    .select("id, quantity, line_notes, equipment_catalog(sku, name, dimensions)")
-    .eq("order_id", id);
-
-  const itemIds = (items ?? []).map((i) => (i as { id: string }).id);
-  const { data: assignments } =
-    itemIds.length > 0
-      ? await db
-          .from("order_asset_assignments")
-          .select(
-            "order_item_id, dispatch_meter, equipment_assets(serial_number, certificate_number, certificate_expires_at)",
-          )
-          .in("order_item_id", itemIds)
-      : { data: [] as unknown[] };
+  const detail = await getOrderDetail(id);
+  if (!detail) pageNotFound();
+  const { order, items, assignments } = detail;
 
   const o = order as {
     order_number: string;
@@ -199,3 +181,6 @@ export default async function PickingSlipPage({
     </div>
   );
 }
+
+/** Loads in the browser: every backend call goes straight from the browser to the API. */
+export default clientPage(PickingSlipPage);

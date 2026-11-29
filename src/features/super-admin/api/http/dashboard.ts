@@ -1,4 +1,3 @@
-import "server-only";
 import type { SuperAdminApi } from "@/features/super-admin/api/contract";
 import {
   effectiveValue,

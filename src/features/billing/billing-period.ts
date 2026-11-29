@@ -1,5 +1,5 @@
 import { toDateOnly } from "@/features/pricing/calculate-rate";
-import { asNumber } from "@/lib/supabase/rental-db";
+import { asNumber } from "@/lib/values";
 
 export type QcFeeFields = {
   damaged?: boolean;

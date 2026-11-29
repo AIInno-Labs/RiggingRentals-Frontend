@@ -1,9 +1,12 @@
+"use client";
+
+import { clientPage } from "@/lib/data/client-page";
 import { superAdminApi } from "@/features/super-admin/api";
 import { OrganizationsTable } from "@/features/super-admin/components/organizations/organizations-table";
 import { QUERY } from "@/features/super-admin/constants/routes";
 import { firstParam, parseStatus } from "@/features/super-admin/lib/search-params";
 
-export default async function OrganizationsPage({ searchParams }: PageProps<"/super-admin/organizations">) {
+async function OrganizationsPage({ searchParams }: PageProps<"/super-admin/organizations">) {
   const sp = await searchParams;
   const filters = { q: firstParam(sp, QUERY.search), status: parseStatus(sp) };
   const [organizations, options] = await Promise.all([
@@ -19,3 +22,6 @@ export default async function OrganizationsPage({ searchParams }: PageProps<"/su
     />
   );
 }
+
+/** Loads in the browser: every backend call goes straight from the browser to the API. */
+export default clientPage(OrganizationsPage);

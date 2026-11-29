@@ -1,4 +1,3 @@
-import "server-only";
 import { cache } from "react";
 import { request } from "@/features/super-admin/api/http/client";
 import {

@@ -1,4 +1,3 @@
-import "server-only";
 import { cache } from "react";
 import { ApiError, type SuperAdminApi } from "@/features/super-admin/api/contract";
 import { request } from "@/features/super-admin/api/http/client";
@@ -62,4 +61,13 @@ export const privilegesApi = {
     const existing = await findByCode(code);
     await request("PUT", `/privileges/${existing.id}`, { body: { privilege: existing.privilege, active } });
   },
-} satisfies Pick<SuperAdminApi, "listPrivileges" | "createPrivilege" | "updatePrivilege" | "setPrivilegeActive">;
+
+  /** The backend refuses ACTION/system privileges and ones still assigned to a role, with a clear message. */
+  async deletePrivilege(code) {
+    const existing = await findByCode(code);
+    await request("DELETE", `/privileges/${existing.id}`);
+  },
+} satisfies Pick<
+  SuperAdminApi,
+  "listPrivileges" | "createPrivilege" | "updatePrivilege" | "setPrivilegeActive" | "deletePrivilege"
+>;

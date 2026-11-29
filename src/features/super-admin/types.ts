@@ -134,6 +134,8 @@ export type ParameterView = ParameterDefinition & {
   platformDisplay: ParameterValue | null;
   /** Codes of organizations with their own value (platform scope only). */
   overriddenBy: string[];
+  /** The Super Admin allows Org Admins to change this one themselves (Organization → Parameters). */
+  orgEditable: boolean;
   missing: boolean;
 };
 

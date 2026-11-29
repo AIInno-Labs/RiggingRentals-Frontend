@@ -1,4 +1,6 @@
-import { asNumber, rentalDb } from "@/lib/supabase/rental-db";
+import { asNumber } from "@/lib/values";
+import { getClient } from "@/features/ops/api/rental-api";
+import { listInvoices } from "@/features/ops/api/billing-api";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 
 export type CreditCheckOk = {
@@ -14,28 +16,10 @@ export type CreditCheckOk = {
 export async function assertClientCanTransact(
   clientId: string,
 ): Promise<ActionResult<CreditCheckOk>> {
-  const db = await rentalDb();
-  const { data: client, error } = await db
-    .from("clients")
-    .select(
-      "id, company_name, credit_account, credit_limit, on_stop, on_stop_reason, payment_terms_days",
-    )
-    .eq("id", clientId)
-    .single();
-
-  if (error || !client) {
-    return fail("DB_ERROR", error?.message ?? "Client not found");
+  const c = await getClient(clientId);
+  if (!c) {
+    return fail("NOT_FOUND", "Client not found");
   }
-
-  const c = client as {
-    id: string;
-    company_name: string;
-    credit_account: boolean;
-    credit_limit: number;
-    on_stop: boolean;
-    on_stop_reason: string;
-    payment_terms_days: number;
-  };
 
   if (c.on_stop) {
     return fail(
@@ -55,39 +39,15 @@ export async function assertClientCanTransact(
     });
   }
 
-  const { data: orders } = await db
-    .from("orders")
-    .select("id")
-    .eq("client_id", clientId);
-  const orderIds = (orders ?? []).map((o) => (o as { id: string }).id);
-  if (orderIds.length === 0) {
-    return ok({
-      client_id: c.id,
-      company_name: c.company_name,
-      on_stop: false,
-      overdue_total: 0,
-      open_ar_total: 0,
-      credit_limit: asNumber(c.credit_limit),
-    });
-  }
-
-  const { data: invoices } = await db
-    .from("invoices")
-    .select("total, paid_amount, paid_at, payment_due_at, status")
-    .in("order_id", orderIds)
-    .eq("status", "approved");
+  const invoices = (await listInvoices()).filter(
+    (inv) => inv.client_id === clientId && inv.status === "approved",
+  );
 
   const today = new Date().toISOString().slice(0, 10);
   let openAr = 0;
   let overdue = 0;
 
-  for (const row of invoices ?? []) {
-    const inv = row as {
-      total: number;
-      paid_amount: number;
-      paid_at: string | null;
-      payment_due_at: string | null;
-    };
+  for (const inv of invoices) {
     if (inv.paid_at) continue;
     const owing = Math.max(0, asNumber(inv.total) - asNumber(inv.paid_amount));
     if (owing <= 0) continue;

@@ -1,10 +1,13 @@
+"use client";
+
+import { clientPage } from "@/lib/data/client-page";
 import { superAdminApi } from "@/features/super-admin/api";
 import { PageHeader } from "@/features/super-admin/components/common/layout-parts";
 import { ChangePasswordForm, ProfileDetailsForm } from "@/features/super-admin/components/profile/profile-forms";
 import { TwoStepCard } from "@/features/super-admin/components/profile/two-step-card";
 import { COPY } from "@/features/super-admin/constants/copy";
 
-export default async function ProfilePage() {
+async function ProfilePage() {
   const profile = await superAdminApi.getProfile();
   return (
     <>
@@ -21,3 +24,6 @@ export default async function ProfilePage() {
     </>
   );
 }
+
+/** Loads in the browser: every backend call goes straight from the browser to the API. */
+export default clientPage(ProfilePage);

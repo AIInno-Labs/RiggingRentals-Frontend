@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { uploadFileAction } from "@/features/ops/api/file-actions";
 import { saveAttachmentAction } from "@/features/workshop/actions";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
@@ -33,16 +33,17 @@ export function AcceptanceProofUploader({
           if (!file) return;
           setFileName(file.name);
           start(async () => {
-            const supabase = createClient();
-            const path = `${orderId}/acceptance/${Date.now()}-${file.name}`;
-            const { error } = await supabase.storage
-              .from("rental-evidence")
-              .upload(path, file, { upsert: false });
-            if (error) {
-              toast.error(error.message);
+            const form = new FormData();
+            form.set("file", file);
+            form.set("folder", "evidence");
+            form.set("path", `${orderId}/acceptance/${Date.now()}-${file.name}`);
+            const uploaded = await uploadFileAction(form);
+            if (!uploaded.success) {
+              toast.error(uploaded.error.message);
               setFileName(null);
               return;
             }
+            const path = uploaded.data.path;
             const result = await saveAttachmentAction({
               order_id: orderId,
               kind: "acceptance",

@@ -10,7 +10,7 @@ export function FleetTabs({
   from: string;
   to: string;
 }) {
-  const yard = `/admin/availability?from=${from}&to=${to}`;
+  const yard = `/availability?from=${from}&to=${to}`;
   const rates = `${yard}&view=rates`;
   return (
     <div className="flex gap-1 rounded-xl border border-border bg-white p-1">

@@ -1,9 +1,6 @@
-import "server-only";
-import { cookies } from "next/headers";
 import { authenticate, request } from "@/features/super-admin/api/http/client";
 import { type BackendUser, isSuperAdmin } from "@/features/super-admin/api/rigg-rental-shared";
-import { clearSessionToken, setSessionToken } from "@/features/super-admin/auth/session";
-import { OPS_ROLE_COOKIE } from "@/features/ops/api/session";
+import { clearSession, saveSession } from "@/lib/api/browser-session";
 import type { AppRole } from "@/features/rbac/types";
 import { homePathForRole } from "@/features/rbac/route-access";
 
@@ -14,37 +11,36 @@ export type BackendSignIn =
   | { status: "unavailable" };
 
 /**
- * Shared login against the Rigg Rental API.
- * Super Admin keeps the JWT only. An organization user also gets the portal
- * role cookie so catalog, clients, and enquiries call this API.
+ * Shared login, run in the browser against the Rigg Rental API:
+ * POST /auth/authenticate, then GET /auth/me to see who signed in.
+ * The session (JWT + role + name) is saved in browser-readable cookies.
  */
 export async function signInBackendUser(email: string, password: string): Promise<BackendSignIn> {
-  if (!process.env.RIGG_RENTAL_API_URL) return { status: "unavailable" };
+  if (!process.env.NEXT_PUBLIC_RIGG_RENTAL_API_URL) return { status: "unavailable" };
   try {
     const auth = await authenticate(email, password);
     if (!auth) return { status: "rejected" };
 
     const me = await request<BackendUser>("GET", "/auth/me", { token: auth.token });
-    await setSessionToken(auth.token, auth.expiresIn);
-    const jar = await cookies();
+    const base = {
+      token: auth.token,
+      expiresInMs: auth.expiresIn,
+      name: me.displayName ?? me.email ?? me.username ?? "",
+      userId: String(me.id),
+    };
 
     if (isSuperAdmin(me)) {
-      jar.delete(OPS_ROLE_COOKIE);
+      saveSession(base);
       return { status: "super-admin" };
     }
 
     if (!me.organization) {
-      await clearSessionToken();
+      clearSession();
       return { status: "rejected" };
     }
 
     const role = portalRole(me.roleCodes);
-    jar.set(OPS_ROLE_COOKIE, role, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: Math.max(60, Math.floor(auth.expiresIn / 1000)),
-    });
+    saveSession({ ...base, role });
     return { status: "organization", redirectTo: homePathForRole(role) };
   } catch (error) {
     console.warn("[auth] backend sign-in unavailable", error);
@@ -60,9 +56,4 @@ function portalRole(roleCodes: string[] | null): AppRole {
   if (codes.includes("FINANCE")) return "finance";
   if (codes.includes("SALES")) return "sales";
   return "super_admin";
-}
-
-/** Ends the backend session. Server Action / Route Handler only. */
-export async function signOutSuperAdmin(): Promise<void> {
-  await clearSessionToken();
 }

@@ -1,9 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createMiddlewareClient } from "@/lib/supabase/middleware";
-import { fetchProfileViaRpc } from "@/features/rbac/fetch-profile";
 import {
   canAccessPath,
   homePathForRole,
+  legacyDeskPath,
 } from "@/features/rbac/route-access";
 import { isAppRole, type AppRole } from "@/features/rbac/types";
 import { SA_SESSION_COOKIE, isTokenFresh } from "@/features/super-admin/auth/session-cookie";
@@ -46,6 +45,14 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Old /admin/... links (bookmarks, emails) moved to the root: /admin/leads → /leads.
+  const legacy = legacyDeskPath(pathname);
+  if (legacy) {
+    const url = request.nextUrl.clone();
+    url.pathname = legacy;
+    return NextResponse.redirect(url, 308);
+  }
+
   // Organization users share this JWT cookie with Super Admin, and also carry
   // the portal role cookie. Super Admin has the token only.
   if (pathname === "/super-admin" || pathname.startsWith("/super-admin/")) {
@@ -71,112 +78,46 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const ops = portalRole(request);
-  if (ops) {
-    if (pathname === "/login" || pathname === "/") {
-      const url = request.nextUrl.clone();
-      url.pathname = homePathForRole(ops);
-      url.search = "";
-      return NextResponse.redirect(url);
-    }
-    if (!canAccessPath(ops, pathname)) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/unauthorized";
-      return NextResponse.redirect(url);
-    }
-    return NextResponse.next();
-  }
-
-  const hasSupabase = Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  );
+  const role = portalRole(request);
   const isPublic = PUBLIC_PATHS.has(pathname);
-  if (!hasSupabase) {
-    if (isPublic || pathname === "/") return NextResponse.next();
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    url.searchParams.set("next", pathname);
-    return NextResponse.redirect(url);
-  }
 
-  const { supabase, getResponse } = createMiddlewareClient(request);
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    const ops = portalRole(request);
-    if (ops) {
-      if (pathname === "/login" || pathname === "/") {
-        const url = request.nextUrl.clone();
-        url.pathname = homePathForRole(ops);
-        url.search = "";
-        return NextResponse.redirect(url);
-      }
-      if (!canAccessPath(ops, pathname)) {
-        const url = request.nextUrl.clone();
-        url.pathname = "/unauthorized";
-        return NextResponse.redirect(url);
-      }
-      return NextResponse.next();
+  // Platform Super Admin (token, no portal role) opening / → their own area.
+  if (!role && pathname === "/") {
+    const token = request.cookies.get(SA_SESSION_COOKIE)?.value;
+    if (token && isTokenFresh(token)) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/super-admin";
+      return NextResponse.redirect(url);
     }
-
-    const res = getResponse();
-    res.cookies.delete(ROLE_COOKIE);
-    if (isPublic || pathname === "/") return res;
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    url.searchParams.set("next", pathname);
-    return NextResponse.redirect(url);
   }
-
-  const cachedRole = request.cookies.get(ROLE_COOKIE)?.value;
-  let role: AppRole | null =
-    cachedRole && isAppRole(cachedRole) ? cachedRole : null;
 
   if (!role) {
-    const profile = await fetchProfileViaRpc(supabase);
-    if (!profile || !profile.is_active) {
-      if (pathname === "/unauthorized" || pathname === "/login") {
-        return getResponse();
-      }
-      const url = request.nextUrl.clone();
-      url.pathname = "/unauthorized";
-      return NextResponse.redirect(url);
-    }
-    role = profile.role;
-  }
-
-  const response = getResponse();
-  if (!cachedRole || cachedRole !== role) {
-    response.cookies.set(ROLE_COOKIE, role, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 8,
-    });
-  }
-
-  if (pathname === "/login" || pathname === "/") {
+    // Not signed in (or the backend token expired): only public pages.
+    if (isPublic) return NextResponse.next();
     const url = request.nextUrl.clone();
-    url.pathname = homePathForRole(role);
-    const redirect = NextResponse.redirect(url);
-    redirect.cookies.set(ROLE_COOKIE, role, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 8,
-    });
-    return redirect;
+    url.pathname = "/login";
+    url.search = "";
+    if (pathname !== "/") url.searchParams.set("next", pathname);
+    const res = NextResponse.redirect(url);
+    res.cookies.delete(ROLE_COOKIE);
+    return res;
   }
 
+  // Signed in: /login goes home; / is the home page for roles that have one
+  // (Org Admin, Sales), others go to their section (Workshop, Billing).
+  const home = homePathForRole(role);
+  if (pathname === "/login" || (pathname === "/" && home !== "/")) {
+    const url = request.nextUrl.clone();
+    url.pathname = home;
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
   if (!canAccessPath(role, pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/unauthorized";
     return NextResponse.redirect(url);
   }
-
-  return response;
+  return NextResponse.next();
 }
 
 export const config = {

@@ -1,83 +1,42 @@
+"use client";
+
+import { clientPage, pageNotFound, pageRedirect } from "@/lib/data/client-page";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { rentalDb, asNumber } from "@/lib/supabase/rental-db";
-import { catalogLabel } from "@/lib/supabase/relations";
+import { asNumber, catalogLabel } from "@/lib/values";
+import { listAssets } from "@/features/ops/api/rental-api";
+import { getOrderDetail } from "@/features/ops/api/orders-api";
 import { getCurrentProfile } from "@/features/rbac/get-current-profile";
 import {
   WorkshopJobCard,
   type AssetOption,
   type WorkshopOrder,
 } from "@/features/workshop/components/workshop-job-card";
+import { SIGN_OUT_HREF } from "@/features/super-admin/constants/routes";
 
-export default async function WorkshopJobDetailPage({
+async function WorkshopJobDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const profile = await getCurrentProfile();
-  if (!profile) redirect("/login");
+  if (!profile) pageRedirect(SIGN_OUT_HREF);
 
   const { id } = await params;
-  const db = await rentalDb();
+  const [detail, assets] = await Promise.all([getOrderDetail(id), listAssets()]);
+  if (!detail) pageNotFound();
+  const { order, items, assignments } = detail;
 
-  const [{ data: order }, { data: assets }, { data: items }] =
-    await Promise.all([
-      db
-        .from("orders")
-        .select("id, order_number, status, start_at, end_at, clients(company_name)")
-        .eq("id", id)
-        .maybeSingle(),
-      db.from("equipment_assets").select(
-        "id, catalog_id, serial_number, meter_hours, status, certificate_number, certificate_type, certificate_expires_at, equipment_catalog(sku, name)",
-      ),
-      db
-        .from("order_items")
-        .select(
-          "id, order_id, catalog_id, quantity, line_notes, equipment_catalog(name, sku)",
-        )
-        .eq("order_id", id),
-    ]);
-
-  if (!order) notFound();
-
-  const itemIds = (items ?? []).map((i) => (i as { id: string }).id);
-  const { data: assignments } =
-    itemIds.length > 0
-      ? await db
-          .from("order_asset_assignments")
-          .select(
-            "id, order_item_id, asset_id, dispatch_meter, return_meter, returned_at, equipment_assets(serial_number)",
-          )
-          .in("order_item_id", itemIds)
-      : { data: [] as unknown[] };
-
-  const assetOptions: AssetOption[] = (assets ?? []).map((a) => {
-    const row = a as {
-      id: string;
-      catalog_id: string;
-      serial_number: string;
-      meter_hours: number;
-      status: string;
-      certificate_number: string;
-      certificate_type?: string;
-      certificate_expires_at: string | null;
-      equipment_catalog:
-        | { sku: string; name: string }
-        | { sku: string; name: string }[]
-        | null;
-    };
-    return {
-      id: row.id,
-      catalog_id: row.catalog_id,
-      serial_number: row.serial_number,
-      meter_hours: asNumber(row.meter_hours),
-      status: row.status,
-      certificate_number: row.certificate_number,
-      certificate_type: row.certificate_type,
-      certificate_expires_at: row.certificate_expires_at,
-      catalog_label: catalogLabel(row.equipment_catalog),
-    };
-  });
+  const assetOptions: AssetOption[] = assets.map((row) => ({
+    id: row.id,
+    catalog_id: row.catalog_id,
+    serial_number: row.serial_number,
+    meter_hours: asNumber(row.meter_hours),
+    status: row.status,
+    certificate_number: row.certificate_number,
+    certificate_type: row.certificate_type,
+    certificate_expires_at: row.certificate_expires_at,
+    catalog_label: catalogLabel({ sku: row.modelSku, name: row.modelName }),
+  }));
 
   const o = order as {
     id: string;
@@ -169,3 +128,6 @@ export default async function WorkshopJobDetailPage({
     </div>
   );
 }
+
+/** Loads in the browser: every backend call goes straight from the browser to the API. */
+export default clientPage(WorkshopJobDetailPage);

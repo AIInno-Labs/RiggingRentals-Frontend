@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { loginAction } from "@/features/auth/actions";
+import { login } from "@/features/auth/login";
 import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,7 @@ export function LoginForm() {
   function onSubmit(formData: FormData) {
     setError(null);
     startTransition(async () => {
-      const result = await loginAction({
+      const result = await login({
         email: String(formData.get("email") ?? ""),
         password: String(formData.get("password") ?? ""),
       });

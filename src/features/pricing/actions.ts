@@ -1,5 +1,3 @@
-"use server";
-
 import { z } from "zod";
 import { calculateTieredRate, billableDaysBetween } from "@/features/pricing/calculate-rate";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";

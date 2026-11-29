@@ -1,5 +1,3 @@
-"use server";
-
 import { z } from "zod";
 import { superAdminApi } from "@/features/super-admin/api";
 import { execute, query, runAction } from "@/features/super-admin/actions/run-action";
@@ -16,6 +14,10 @@ export async function updateParameterAction(key: string, value: string, organiza
 
 export async function resetParameterAction(key: string, organizationId: string) {
   return execute(() => superAdminApi.resetParameter(z.string().min(1).parse(key), z.string().min(1).parse(organizationId)));
+}
+
+export async function setParameterOrgEditableAction(key: string, editable: boolean) {
+  return execute(() => superAdminApi.setParameterOrgEditable(z.string().min(1).parse(key), editable === true));
 }
 
 export async function testParameterGroupAction(group: ParameterGroupId, organizationId?: string) {

@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { formatDateAu } from "@/lib/format-date";
+import { downloadXeroCsv } from "@/features/billing/xero-export";
 
 type InvoiceView = {
   id: string;
@@ -343,7 +344,7 @@ export function BillingDashboard({
                             <>
                               {" · "}
                               <Link
-                                href={`/admin/orders/${inv.order_id}`}
+                                href={`/orders/${inv.order_id}`}
                                 className="brand-link"
                               >
                                 {inv.order_number}
@@ -521,8 +522,17 @@ export function BillingDashboard({
               Generate {now.toLocaleString("en-AU", { month: "long" })} interim
               invoices
             </Button>
-            <Button asChild variant="outline" className="h-11 w-full">
-              <a href="/billing/xero-export">Download Xero CSV</a>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full"
+              onClick={() =>
+                downloadXeroCsv().catch((error: unknown) =>
+                  toast.error(error instanceof Error ? error.message : "Could not build the Xero CSV"),
+                )
+              }
+            >
+              Download Xero CSV
             </Button>
           </div>
 

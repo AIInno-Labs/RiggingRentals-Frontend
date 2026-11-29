@@ -22,18 +22,18 @@ import { StatusPill } from "@/components/status-pill";
 import { cn } from "@/lib/utils";
 
 const FLEET_HREF: Record<string, string> = {
-  onHire: "/admin/catalog?status=on_hire",
-  reserved: "/admin/catalog?status=reserved",
-  available: "/admin/catalog?status=available",
-  inspection: "/admin/catalog?status=in_inspection",
-  maintenance: "/admin/catalog?status=maintenance",
+  onHire: "/catalog?status=on_hire",
+  reserved: "/catalog?status=reserved",
+  available: "/catalog?status=available",
+  inspection: "/catalog?status=in_inspection",
+  maintenance: "/catalog?status=maintenance",
 };
 
 const PIPELINE_HREF: Record<string, string> = {
-  pending: "/admin/pipeline?status=draft",
-  rented: "/admin/pipeline?status=dispatched",
-  returned: "/admin/pipeline?status=returned",
-  invoiced: "/admin/pipeline?status=invoiced",
+  pending: "/pipeline?status=draft",
+  rented: "/pipeline?status=dispatched",
+  returned: "/pipeline?status=returned",
+  invoiced: "/pipeline?status=invoiced",
 };
 
 function money(n: number): string {
@@ -278,7 +278,7 @@ export function OpsCommandCenter({
   const fromDay = new Date();
   const toDay = new Date();
   toDay.setUTCDate(toDay.getUTCDate() + 13);
-  const pressureHref = `/admin/availability?from=${fromDay.toISOString().slice(0, 10)}&to=${toDay.toISOString().slice(0, 10)}`;
+  const pressureHref = `/availability?from=${fromDay.toISOString().slice(0, 10)}&to=${toDay.toISOString().slice(0, 10)}`;
 
   return (
     <div className="space-y-5">
@@ -303,7 +303,7 @@ export function OpsCommandCenter({
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-sm">
-            <Link href="/admin/pipeline" prefetch className="brand-link font-medium">
+            <Link href="/pipeline" prefetch className="brand-link font-medium">
               Orders
             </Link>
             <span className="text-muted-foreground">·</span>
@@ -311,7 +311,7 @@ export function OpsCommandCenter({
               Workshop
             </Link>
             <span className="text-muted-foreground">·</span>
-            <Link href="/admin/logistics" prefetch className="brand-link font-medium">
+            <Link href="/logistics" prefetch className="brand-link font-medium">
               Logistics
             </Link>
             <span className="text-muted-foreground">·</span>
@@ -326,7 +326,7 @@ export function OpsCommandCenter({
             label="Critical blockers"
             value={String(pulse.criticalBlockers)}
             hint="Expired certificates. Open catalog"
-            href="/admin/catalog?cert=expired"
+            href="/catalog?cert=expired"
             tone={criticalTone}
           />
           <PulseTile
@@ -347,13 +347,13 @@ export function OpsCommandCenter({
             label="Fleet on hire"
             value={String(pulse.fleetOnHire)}
             hint={`${pulse.utilizationPct}% util · ${pulse.available} free`}
-            href="/admin/catalog?status=on_hire"
+            href="/catalog?status=on_hire"
           />
           <PulseTile
             label="Orders open"
             value={String(pulse.pipelineOpen)}
             hint="Draft quotes + returned awaiting invoice"
-            href="/admin/pipeline"
+            href="/pipeline"
           />
         </div>
       </section>
@@ -513,7 +513,7 @@ export function OpsCommandCenter({
           <ChartCard
             title="Top customers"
             subtitle="Highest billed · last 90 days · AUD"
-            href="/admin/clients"
+            href="/clients"
             kpi={money(topCustomersTotal)}
           >
             {topCustomers.length === 0 ? (
@@ -524,7 +524,7 @@ export function OpsCommandCenter({
               <div className="space-y-3">
                 {topCustomers[0] ? (
                   <Link
-                    href="/admin/clients"
+                    href="/clients"
                     prefetch
                     className="block rounded-xl border border-[#f5d400]/70 bg-[linear-gradient(135deg,#fffef5_0%,#ffffff_55%)] px-3 py-3 transition-colors hover:border-[#f5d400]"
                   >
@@ -561,7 +561,7 @@ export function OpsCommandCenter({
                     return (
                       <li key={c.id}>
                         <Link
-                          href="/admin/clients"
+                          href="/clients"
                           prefetch
                           className="block rounded-lg px-1 py-0.5 transition-colors hover:bg-[#fafafa]"
                         >
@@ -606,7 +606,7 @@ export function OpsCommandCenter({
           <ChartCard
             title="Revenue by equipment"
             subtitle="Approved rental lines · 90 days · AUD"
-            href="/admin/catalog"
+            href="/catalog"
             kpi={money(
               analytics.revenueByCategory.reduce((s, c) => s + c.size, 0),
             )}
@@ -617,7 +617,7 @@ export function OpsCommandCenter({
                 name: c.name,
                 value: c.size,
                 valueLabel: money(c.size),
-                href: "/admin/catalog",
+                href: "/catalog",
               }))}
               emptyMessage="No rental revenue in the last 90 days"
             />
@@ -636,7 +636,7 @@ export function OpsCommandCenter({
                 </p>
               </div>
               <Link
-                href="/admin/catalog"
+                href="/catalog"
                 prefetch
                 className="brand-link text-xs font-medium"
               >
@@ -666,7 +666,7 @@ export function OpsCommandCenter({
                       >
                         <td className="py-2">
                           <Link
-                            href="/admin/catalog"
+                            href="/catalog"
                             className="font-medium hover:underline"
                           >
                             {e.sku}
@@ -782,7 +782,7 @@ export function OpsCommandCenter({
                 </p>
               </div>
               <Link
-                href="/admin/pipeline"
+                href="/pipeline"
                 prefetch
                 className="brand-link text-xs font-medium"
               >
@@ -798,7 +798,7 @@ export function OpsCommandCenter({
                 {recentOrders.slice(0, 4).map((o) => (
                   <li key={o.id}>
                     <Link
-                      href={`/admin/orders/${o.id}`}
+                      href={`/orders/${o.id}`}
                       prefetch
                       className="flex items-center justify-between gap-3 py-2.5 transition-colors hover:bg-[#fafafa]"
                     >

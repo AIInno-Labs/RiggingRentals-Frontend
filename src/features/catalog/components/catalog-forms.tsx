@@ -13,8 +13,40 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 
-export function CatalogForm() {
+export type CatalogFormInitial = {
+  id: string;
+  sku: string;
+  category: string;
+  name: string;
+  description: string;
+  weight: string;
+  length: string;
+  daily_rate: number;
+  weekly_rate: number;
+  monthly_rate: number;
+  is_active: boolean;
+};
+
+/**
+ * Add a catalog model, or edit one when `initial` is given.
+ * `categories` comes from the backend (/equipment-categories); the built-in
+ * list is merged in so a new organization can still pick one (the backend
+ * creates the category on first use).
+ */
+export function CatalogForm({
+  categories = [],
+  initial,
+  onSaved,
+}: {
+  categories?: string[];
+  initial?: CatalogFormInitial;
+  onSaved?: () => void;
+} = {}) {
   const [pending, start] = useTransition();
+  const [active, setActive] = useState(initial?.is_active ?? true);
+  const categoryOptions = [
+    ...new Set([...categories, ...EQUIPMENT_CATEGORIES, ...(initial?.category ? [initial.category] : [])]),
+  ];
 
   return (
     <form
@@ -24,30 +56,34 @@ export function CatalogForm() {
           const weight = String(fd.get("weight") ?? "").trim();
           const length = String(fd.get("length") ?? "").trim();
           const dimensions = formatCatalogDimensions(weight, length);
-          const result = await upsertCatalogAction({
-            sku: String(fd.get("sku") ?? ""),
-            name: String(fd.get("name") ?? ""),
-            category: String(fd.get("category") ?? ""),
-            description: String(fd.get("description") ?? ""),
-            dimensions,
-            weight,
-            length,
-            tracks_meter: false,
-            daily_rate: Number(fd.get("daily_rate") ?? 0),
-            weekly_rate: Number(fd.get("weekly_rate") ?? 0),
-            monthly_rate: Number(fd.get("monthly_rate") ?? 0),
-            overage_rate_per_hour: 0,
-            default_fuel_surcharge: Number(fd.get("default_fuel_surcharge") ?? 0),
-            is_active: true,
-          });
+          const result = await upsertCatalogAction(
+            {
+              sku: String(fd.get("sku") ?? ""),
+              name: String(fd.get("name") ?? ""),
+              category: String(fd.get("category") ?? ""),
+              description: String(fd.get("description") ?? ""),
+              dimensions,
+              weight,
+              length,
+              tracks_meter: false,
+              daily_rate: Number(fd.get("daily_rate") ?? 0),
+              weekly_rate: Number(fd.get("weekly_rate") ?? 0),
+              monthly_rate: Number(fd.get("monthly_rate") ?? 0),
+              overage_rate_per_hour: 0,
+              default_fuel_surcharge: Number(fd.get("default_fuel_surcharge") ?? 0),
+              is_active: active,
+            },
+            initial?.id,
+          );
           if (!result.success) toast.error(result.error.message);
           else {
-            toast.success("Catalog sub category saved");
+            toast.success(initial ? "Catalog model updated" : "Catalog sub category saved");
+            onSaved?.();
           }
         });
       }}
     >
-      <Field label="SKU" name="sku" required />
+      <Field label="SKU" name="sku" required defaultValue={initial?.sku} />
       <div className="grid min-w-0 gap-1">
         <Label htmlFor="category">Category</Label>
         <select
@@ -56,28 +92,41 @@ export function CatalogForm() {
           required
           disabled={pending}
           className="h-8 w-full min-w-0 max-w-full rounded-lg border border-input bg-transparent px-2 text-sm"
-          defaultValue=""
+          defaultValue={initial?.category ?? ""}
         >
           <option value="" disabled>
             Select category…
           </option>
-          {EQUIPMENT_CATEGORIES.map((c) => (
+          {categoryOptions.map((c) => (
             <option key={c} value={c}>
               {c}
             </option>
           ))}
         </select>
       </div>
-      <Field label="Name" name="name" required />
-      <Field label="Description" name="description" />
-      <Field label="Weight" name="weight" placeholder="e.g. 5t or 500kg" />
-      <Field label="Length" name="length" placeholder="e.g. 2m (mainly for beams)" />
-      <Field label="Daily rate" name="daily_rate" type="number" step="0.01" required />
-      <Field label="Weekly rate" name="weekly_rate" type="number" step="0.01" required />
-      <Field label="Monthly rate" name="monthly_rate" type="number" step="0.01" required />
-      <Field label="Default fuel" name="default_fuel_surcharge" type="number" step="0.01" />
+      <Field label="Name" name="name" required defaultValue={initial?.name} />
+      <Field label="Description" name="description" defaultValue={initial?.description} />
+      <Field label="Weight" name="weight" placeholder="e.g. 5t or 500kg" defaultValue={initial?.weight} />
+      <Field label="Length" name="length" placeholder="e.g. 2m (mainly for beams)" defaultValue={initial?.length} />
+      <Field label="Daily rate" name="daily_rate" type="number" step="0.01" required defaultValue={initial?.daily_rate} />
+      <Field label="Weekly rate" name="weekly_rate" type="number" step="0.01" required defaultValue={initial?.weekly_rate} />
+      <Field label="Monthly rate" name="monthly_rate" type="number" step="0.01" required defaultValue={initial?.monthly_rate} />
+      {initial ? (
+        <label className="flex items-center gap-2 self-end pb-1.5 text-sm">
+          <input
+            type="checkbox"
+            className="size-4"
+            checked={active}
+            disabled={pending}
+            onChange={(e) => setActive(e.target.checked)}
+          />
+          Active (can be quoted)
+        </label>
+      ) : (
+        <Field label="Default fuel" name="default_fuel_surcharge" type="number" step="0.01" />
+      )}
       <Button type="submit" disabled={pending} className="md:col-span-3">
-        {pending ? "Saving…" : "Add catalog model"}
+        {pending ? "Saving…" : initial ? "Save model" : "Add catalog model"}
       </Button>
     </form>
   );
@@ -209,6 +258,7 @@ function Field(props: {
   step?: string;
   required?: boolean;
   placeholder?: string;
+  defaultValue?: string | number;
 }) {
   return (
     <div className="grid min-w-0 gap-1">
@@ -220,6 +270,7 @@ function Field(props: {
         step={props.step}
         required={props.required}
         placeholder={props.placeholder}
+        defaultValue={props.defaultValue}
         className="w-full min-w-0"
       />
     </div>

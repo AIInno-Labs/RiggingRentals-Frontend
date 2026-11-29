@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { logoutAction } from "@/features/auth/actions";
@@ -9,12 +9,14 @@ import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RoleNav } from "@/components/role-nav";
-import type { AppRole } from "@/features/rbac/types";
+import { ROLE_LABELS, type AppRole } from "@/features/rbac/types";
 import {
   findHrefForQuery,
   roleCanCreateQuote,
 } from "@/features/rbac/portal-nav";
 import { cn } from "@/lib/utils";
+import { useDataVersion } from "@/lib/data/refresh";
+import { getWorkshopNavBadges } from "@/features/workshop/get-workshop-nav-badges";
 
 type PortalShellProps = {
   title: string;
@@ -23,7 +25,28 @@ type PortalShellProps = {
   children: ReactNode;
   /** Optional counts keyed by nav href (e.g. workshop Jobs / Repairs). */
   navBadges?: Record<string, number>;
+  /** Load the workshop Jobs / Repairs counts in the browser. */
+  workshopBadges?: boolean;
 };
+
+/** Workshop sidebar counts, loaded from the API in the browser (refreshed after saves). */
+function useWorkshopBadges(enabled: boolean): Record<string, number> | undefined {
+  const version = useDataVersion();
+  const [badges, setBadges] = useState<Record<string, number>>();
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    getWorkshopNavBadges()
+      .then((b) => {
+        if (!cancelled) setBadges(b);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, version]);
+  return badges;
+}
 
 function HeaderFind({ role }: { role: AppRole }) {
   const router = useRouter();
@@ -62,14 +85,17 @@ export function PortalShell({
   role,
   fullName,
   children,
-  navBadges,
+  navBadges: navBadgesProp,
+  workshopBadges = false,
 }: PortalShellProps) {
+  const loadedBadges = useWorkshopBadges(workshopBadges);
+  const navBadges = navBadgesProp ?? loadedBadges;
   const showQuote = roleCanCreateQuote(role);
   const pathname = usePathname();
   const salesDeskPath =
-    pathname.startsWith("/admin/pipeline") ||
-    pathname.startsWith("/admin/leads") ||
-    pathname.startsWith("/admin/orders/new");
+    pathname.startsWith("/pipeline") ||
+    pathname.startsWith("/leads") ||
+    pathname.startsWith("/orders/new");
   const demoteHeaderQuote = salesDeskPath;
 
   return (
@@ -83,14 +109,15 @@ export function PortalShell({
         >
           <BrandLogo variant="nav" priority />
         </Link>
-        <Suspense fallback={<div className="min-h-[8rem]" aria-hidden />}>
-          <RoleNav role={role} variant="side" badges={navBadges} />
-        </Suspense>
-        <div className="mt-auto border-t border-[#27272a] pt-3">
+        {/* Menu scrolls on its own; logo and the account block stay in place. */}
+        <div className="sidebar-scroll -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1">
+          <Suspense fallback={<div className="min-h-[8rem]" aria-hidden />}>
+            <RoleNav role={role} variant="side" badges={navBadges} />
+          </Suspense>
+        </div>
+        <div className="mt-3 shrink-0 border-t border-[#27272a] pt-3">
           <p className="truncate px-2 text-sm font-medium">{fullName || "Staff"}</p>
-          <p className="mb-2 truncate px-2 text-xs capitalize text-[#a1a1aa]">
-            {role.replace("_", " ")}
-          </p>
+          <p className="mb-2 truncate px-2 text-xs text-[#a1a1aa]">{ROLE_LABELS[role]}</p>
           <form action={logoutAction}>
             <Button
               type="submit"
@@ -130,7 +157,7 @@ export function PortalShell({
                     : "bg-[#f5d400] text-[#111111] hover:bg-[#e6c600]",
                 )}
               >
-                <Link href="/admin/orders/new" prefetch>
+                <Link href="/orders/new" prefetch>
                   New quote
                 </Link>
               </Button>

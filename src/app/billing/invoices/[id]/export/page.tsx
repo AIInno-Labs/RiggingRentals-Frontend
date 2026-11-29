@@ -1,6 +1,9 @@
-import { notFound } from "next/navigation";
+"use client";
+
+import { clientPage, pageNotFound } from "@/lib/data/client-page";
 import Link from "next/link";
-import { rentalDb, asNumber } from "@/lib/supabase/rental-db";
+import { asNumber } from "@/lib/values";
+import { getInvoiceDetail } from "@/features/ops/api/billing-api";
 import { PrintShell } from "@/features/documents/print-shell";
 import {
   COMPANY,
@@ -8,118 +11,25 @@ import {
   formatAuDate,
 } from "@/features/documents/company-profile";
 
-export default async function InvoiceExportPage({
+async function InvoiceExportPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const db = await rentalDb();
-  const { data: inv } = await db
-    .from("invoices")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
-  if (!inv) notFound();
-
-  const row = inv as {
-    invoice_number: string;
-    status: string;
-    kind: string;
-    order_id: string;
-    period_start: string | null;
-    period_end: string | null;
-    subtotal: number;
-    discount_amount: number;
-    gst_amount: number;
-    gst_rate: number;
-    total: number;
-    payment_due_at: string | null;
-    created_at: string;
+  const detail = await getInvoiceDetail(id);
+  if (!detail) pageNotFound();
+  const { invoice: row, lines } = detail;
+  const order = {
+    order_number: row.order_number,
+    purchase_order: row.purchase_order,
+    jobsite_name: row.jobsite_name,
   };
-
-  const { data: orderRow } = await db
-    .from("orders")
-    .select(
-      "order_number, purchase_order, jobsite_name, client_id, clients(company_name, billing_address, contact_name)",
-    )
-    .eq("id", row.order_id)
-    .maybeSingle();
-
-  let order = orderRow as {
-    order_number: string;
-    purchase_order: string;
-    jobsite_name: string;
-    client_id: string;
-    clients:
-      | {
-          company_name: string;
-          billing_address: string;
-          contact_name: string;
-        }
-      | {
-          company_name: string;
-          billing_address: string;
-          contact_name: string;
-        }[]
-      | null;
-  } | null;
-
-  let client = order
-    ? Array.isArray(order.clients)
-      ? order.clients[0]
-      : order.clients
-    : null;
-
-  if (!client && order?.client_id) {
-    const { data: c } = await db
-      .from("clients")
-      .select("company_name, billing_address, contact_name")
-      .eq("id", order.client_id)
-      .maybeSingle();
-    client = c as {
-      company_name: string;
-      billing_address: string;
-      contact_name: string;
-    } | null;
-  }
-
-  if (!order) {
-    const { data: bare } = await db
-      .from("orders")
-      .select("order_number, purchase_order, jobsite_name, client_id")
-      .eq("id", row.order_id)
-      .maybeSingle();
-    if (bare) {
-      order = {
-        ...(bare as {
-          order_number: string;
-          purchase_order: string;
-          jobsite_name: string;
-          client_id: string;
-        }),
-        clients: null,
-      };
-      if (!client && order.client_id) {
-        const { data: c } = await db
-          .from("clients")
-          .select("company_name, billing_address, contact_name")
-          .eq("id", order.client_id)
-          .maybeSingle();
-        client = c as {
-          company_name: string;
-          billing_address: string;
-          contact_name: string;
-        } | null;
-      }
-    }
-  }
-
-  const { data: lines } = await db
-    .from("invoice_lines")
-    .select("*")
-    .eq("invoice_id", id)
-    .order("sort_order");
+  const client = {
+    company_name: row.client_name,
+    billing_address: row.client_billing_address,
+    contact_name: row.client_contact_name,
+  };
 
   return (
     <div className="min-h-screen bg-[#f5f5f5] py-6">
@@ -225,3 +135,6 @@ export default async function InvoiceExportPage({
     </div>
   );
 }
+
+/** Loads in the browser: every backend call goes straight from the browser to the API. */
+export default clientPage(InvoiceExportPage);

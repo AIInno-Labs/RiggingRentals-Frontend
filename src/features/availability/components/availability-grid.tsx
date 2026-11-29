@@ -164,7 +164,7 @@ export function AvailabilityGrid({
     let a = nextFrom;
     let b = nextTo;
     if (b < a) b = a;
-    router.push(`/admin/availability?from=${a}&to=${b}`);
+    router.push(`/availability?from=${a}&to=${b}`);
   }
 
   const filtered = useMemo(() => {
@@ -455,7 +455,7 @@ export function AvailabilityGrid({
                       >
                         <div className="flex items-start justify-between gap-2">
                           <Link
-                            href={`/admin/orders/${b.order_id}`}
+                            href={`/orders/${b.order_id}`}
                             className="font-medium brand-link"
                           >
                             {b.order_number}
@@ -500,14 +500,14 @@ export function AvailabilityGrid({
                         ) : null}
                         {!h.id.startsWith("asset-") ? (
                           <Link
-                            href="/admin/maintenance"
+                            href="/maintenance"
                             className="mt-1 inline-block text-xs brand-link"
                           >
                             Open maintenance
                           </Link>
                         ) : (
                           <Link
-                            href={`/admin/catalog?status=${encodeURIComponent(h.status)}`}
+                            href={`/catalog?status=${encodeURIComponent(h.status)}`}
                             className="mt-1 inline-block text-xs brand-link"
                           >
                             View in catalog
