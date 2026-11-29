@@ -1,45 +1,35 @@
 import Link from "next/link";
-import { rentalDb } from "@/lib/supabase/rental-db";
 import { FollowUpsPanel } from "@/features/dashboard/components/follow-ups-panel";
 import { getFollowUps } from "@/features/dashboard/get-follow-ups";
 import { isNoiseClient } from "@/features/catalog/is-noise-client";
+import { listInquiries } from "@/features/ops/api/rental-api";
+import { listOrders } from "@/features/ops/api/orders-api";
 
 export async function SalesDeskHome() {
-  const db = await rentalDb();
-  const [
-    { count: draftCount },
-    { count: confirmedCount },
-    { count: onRentCount },
-    followUps,
-    { data: openLeads },
-  ] = await Promise.all([
-    db
-      .from("orders")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "draft"),
-    db
-      .from("orders")
-      .select("id", { count: "exact", head: true })
-      .in("status", ["confirmed", "pre_pick"]),
-    db
-      .from("orders")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "dispatched"),
+  const [orders, followUps, openLeads] = await Promise.all([
+    listOrders(),
     getFollowUps(),
-    db
-      .from("leads")
-      .select("id, company_name, contact_name, status")
-      .neq("status", "lost")
-      .neq("status", "won")
-      .order("created_at", { ascending: false })
-      .limit(6),
+    listInquiries().then((rows) =>
+      rows
+        .filter((lead) => lead.status !== "lost" && lead.status !== "won")
+        .slice(0, 6)
+        .map((lead) => ({
+          id: lead.id,
+          company_name: lead.company_name,
+          contact_name: lead.contact_name,
+          status: lead.status,
+        })),
+    ),
   ]);
+  const draftCount = orders.filter((o) => o.status === "draft").length;
+  const confirmedCount = orders.filter((o) => o.status === "confirmed" || o.status === "pre_pick").length;
+  const onRentCount = orders.filter((o) => o.status === "dispatched").length;
 
   const salesFollowUps = followUps.filter((f) =>
     ["quote_expiring", "account_stop", "off_hire"].includes(f.kind),
   );
 
-  const convertItems = (openLeads ?? [])
+  const convertItems = openLeads
     .filter(
       (row) =>
         !isNoiseClient(
@@ -58,7 +48,7 @@ export async function SalesDeskHome() {
         kind: "lead" as const,
         title: `Convert ${l.company_name}`,
         detail: `${l.status}${l.contact_name ? ` · ${l.contact_name}` : ""} — open inquiry`,
-        href: "/admin/leads",
+        href: "/leads",
         urgency: "now" as const,
       };
     });
@@ -76,7 +66,7 @@ export async function SalesDeskHome() {
             One next action each. Use Enquiries or New quote on Orders.
           </p>
         </div>
-        <Link href="/admin/leads" className="text-sm font-medium brand-link">
+        <Link href="/leads" className="text-sm font-medium brand-link">
           Log enquiry
         </Link>
       </div>
@@ -85,17 +75,17 @@ export async function SalesDeskHome() {
         <Stat
           label="Open quotes"
           value={String(draftCount ?? 0)}
-          href="/admin/pipeline?status=draft"
+          href="/pipeline?status=draft"
         />
         <Stat
           label="With workshop"
           value={String(confirmedCount ?? 0)}
-          href="/admin/pipeline?status=confirmed"
+          href="/pipeline?status=confirmed"
         />
         <Stat
           label="On rent"
           value={String(onRentCount ?? 0)}
-          href="/admin/pipeline?status=dispatched"
+          href="/pipeline?status=dispatched"
         />
       </section>
 

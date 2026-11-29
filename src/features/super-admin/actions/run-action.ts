@@ -1,8 +1,6 @@
-import "server-only";
-import { revalidatePath } from "next/cache";
+import { refreshData } from "@/lib/data/refresh";
 import { ZodError, type z } from "zod";
 import { ApiError } from "@/features/super-admin/api";
-import { SUPER_ADMIN_BASE } from "@/features/super-admin/constants/routes";
 import { COPY } from "@/features/super-admin/constants/copy";
 import { firstIssue } from "@/features/super-admin/schemas";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
@@ -36,7 +34,7 @@ export async function query<T>(read: () => Promise<T>): Promise<ActionResult<T>>
 async function call<T>(fn: () => Promise<T>, refresh: boolean): Promise<ActionResult<T>> {
   try {
     const data = await fn();
-    if (refresh) revalidatePath(SUPER_ADMIN_BASE, "layout");
+    if (refresh) refreshData();
     return ok(data);
   } catch (error) {
     if (error instanceof ApiError) return fail(error.code, error.message);

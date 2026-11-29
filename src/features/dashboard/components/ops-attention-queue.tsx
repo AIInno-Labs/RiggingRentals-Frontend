@@ -82,11 +82,11 @@ function dedupeKey(title: string, detail: string) {
 
 const HANDOFF: Record<ActionItem["tab"], { href: string; label: string }> = {
   all: { href: "/workshop", label: "Workshop" },
-  certs: { href: "/admin/catalog", label: "Fleet catalog" },
+  certs: { href: "/catalog", label: "Fleet catalog" },
   maintenance: { href: "/workshop/repairs", label: "Repair bay" },
-  logistics: { href: "/admin/logistics", label: "Logistics" },
+  logistics: { href: "/logistics", label: "Logistics" },
   billing: { href: "/billing", label: "Billing desk" },
-  sales: { href: "/admin/pipeline", label: "Orders" },
+  sales: { href: "/pipeline", label: "Orders" },
 };
 
 export function OpsAttentionQueue({

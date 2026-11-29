@@ -1,9 +1,6 @@
-"use server";
-
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
-import { rentalDb } from "@/lib/supabase/rental-db";
-import { fail, ok, type ActionResult } from "@/lib/actions/result";
+import { fail, type ActionResult } from "@/lib/actions/result";
+import { notAvailable } from "@/features/ops/api/not-available";
 
 const schema = z.object({
   order_id: z.string().guid(),
@@ -18,29 +15,6 @@ export async function recordHireAcceptanceAction(
   if (!parsed.success) {
     return fail("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid");
   }
-  const db = await rentalDb();
-  const { data: order } = await db
-    .from("orders")
-    .select("id, status")
-    .eq("id", parsed.data.order_id)
-    .single();
-  if (!order) return fail("DB_ERROR", "Order not found");
-  const status = (order as { status: string }).status;
-  if (status !== "draft" && status !== "confirmed" && status !== "pre_pick") {
-    return fail("VALIDATION_ERROR", "Too late to record acceptance on this status");
-  }
-
-  const { error } = await db
-    .from("orders")
-    .update({
-      accepted_hire_agreement_at: new Date().toISOString(),
-      hire_accepted_by: parsed.data.accepted_by,
-      hire_accepted_method: parsed.data.method,
-    })
-    .eq("id", parsed.data.order_id);
-  if (error) return fail("DB_ERROR", error.message);
-
-  revalidatePath(`/admin/orders/${parsed.data.order_id}`);
-  revalidatePath("/admin/pipeline");
-  return ok({ order_id: parsed.data.order_id });
+  // TODO(backend): PUT /orders/{id}/acceptance
+  return notAvailable("Recording the hire acceptance");
 }

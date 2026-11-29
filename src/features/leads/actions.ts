@@ -1,14 +1,18 @@
-"use server";
-
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
-import { rentalDb } from "@/lib/supabase/rental-db";
+import { refreshData } from "@/lib/data/refresh";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { COMPANY } from "@/features/documents/company-profile";
 import {
   sanitizeCompanyName,
   sanitizeContactName,
 } from "@/features/leads/parse-email-lead";
+import { ApiError } from "@/features/super-admin/api/contract";
+import {
+  convertInquiry,
+  createInquiry,
+  updateInquiryStatus,
+} from "@/features/ops/api/rental-api";
+import { getOrderDetail } from "@/features/ops/api/orders-api";
 
 const leadSchema = z.object({
   source: z.enum(["phone", "email", "walk_in", "other"]).default("phone"),
@@ -36,22 +40,18 @@ export async function createLeadAction(
       "Company looks like an email greeting — enter the client company name.",
     );
   }
-  const db = await rentalDb();
-  const { data: userData } = await db.auth.getUser();
-  const { data, error } = await db
-    .from("leads")
-    .insert({
+  try {
+    const saved = await createInquiry({
       ...parsed.data,
       company_name,
       contact_name: sanitizeContactName(parsed.data.contact_name),
-      status: parsed.data.status === "new" ? "qualified" : parsed.data.status,
-      created_by: userData.user?.id ?? null,
-    })
-    .select("id")
-    .single();
-  if (error || !data) return fail("DB_ERROR", error?.message ?? "Insert failed");
-  revalidatePath("/admin/leads");
-  return ok({ id: (data as { id: string }).id });
+    });
+    refreshData();
+    return ok(saved);
+  } catch (error) {
+    if (error instanceof ApiError) return fail(error.code, error.message);
+    return fail("DB_ERROR", "Could not save the enquiry");
+  }
 }
 
 export async function updateLeadStatusAction(
@@ -65,14 +65,14 @@ export async function updateLeadStatusAction(
   if (!parsed.success) {
     return fail("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid");
   }
-  const db = await rentalDb();
-  const { error } = await db
-    .from("leads")
-    .update({ status: parsed.data.status, updated_at: new Date().toISOString() })
-    .eq("id", parsed.data.id);
-  if (error) return fail("DB_ERROR", error.message);
-  revalidatePath("/admin/leads");
-  return ok({ id: parsed.data.id });
+  try {
+    const saved = await updateInquiryStatus(parsed.data.id, parsed.data.status);
+    refreshData();
+    return ok(saved);
+  } catch (error) {
+    if (error instanceof ApiError) return fail(error.code, error.message);
+    return fail("DB_ERROR", "Could not update the enquiry");
+  }
 }
 
 export async function convertLeadToClientAction(
@@ -80,80 +80,14 @@ export async function convertLeadToClientAction(
 ): Promise<ActionResult<{ client_id: string }>> {
   const idParsed = z.string().guid().safeParse(leadId);
   if (!idParsed.success) return fail("VALIDATION_ERROR", "Invalid lead");
-  const db = await rentalDb();
-  const { data: lead } = await db
-    .from("leads")
-    .select("*")
-    .eq("id", leadId)
-    .single();
-  if (!lead) return fail("DB_ERROR", "Lead missing");
-  const l = lead as {
-    id: string;
-    company_name: string;
-    contact_name: string;
-    email: string;
-    phone: string;
-    notes: string;
-    client_id: string | null;
-  };
-  if (l.client_id) return ok({ client_id: l.client_id });
-
-  const companyName = sanitizeCompanyName(l.company_name);
-  const contactName = sanitizeContactName(l.contact_name);
-  if (!companyName) {
-    return fail(
-      "VALIDATION_ERROR",
-      "Lead company looks like an email greeting — edit the company name first.",
-    );
+  try {
+    const saved = await convertInquiry(leadId);
+    refreshData();
+    return ok(saved);
+  } catch (error) {
+    if (error instanceof ApiError) return fail(error.code, error.message);
+    return fail("DB_ERROR", "Could not convert the enquiry");
   }
-
-  // Reuse an existing client with the same company name when possible
-  const { data: existing } = await db
-    .from("clients")
-    .select("id")
-    .ilike("company_name", companyName)
-    .limit(1)
-    .maybeSingle();
-  if (existing) {
-    const clientId = (existing as { id: string }).id;
-    await db
-      .from("leads")
-      .update({
-        client_id: clientId,
-        status: "qualified",
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", l.id);
-    revalidatePath("/admin/leads");
-    revalidatePath("/admin/clients");
-    revalidatePath("/admin/pipeline");
-    return ok({ client_id: clientId });
-  }
-
-  const { data: client, error } = await db
-    .from("clients")
-    .insert({
-      company_name: companyName,
-      contact_name: contactName,
-      email: l.email,
-      phone: l.phone,
-      notes: `From lead. ${l.notes}`,
-    })
-    .select("id")
-    .single();
-  if (error || !client) return fail("DB_ERROR", error?.message ?? "Client failed");
-  await db
-    .from("leads")
-    .update({
-      client_id: (client as { id: string }).id,
-      status: "qualified",
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", l.id);
-  revalidatePath("/admin/leads");
-  revalidatePath("/admin/clients");
-  revalidatePath("/admin/pipeline");
-  return ok({ client_id: (client as { id: string }).id });
 }
 
 const commSchema = z.object({
@@ -174,37 +108,12 @@ export async function logCommunicationAction(
   if (!parsed.success) {
     return fail("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid");
   }
-  const db = await rentalDb();
-  const { data: userData } = await db.auth.getUser();
-  const { data, error } = await db
-    .from("communications")
-    .insert({
-      ...parsed.data,
-      channel: "mailto",
-      created_by: userData.user?.id ?? null,
-    })
-    .select("id")
-    .single();
-  if (error || !data) return fail("DB_ERROR", error?.message ?? "Log failed");
-
-  if (parsed.data.kind === "order_confirm" && parsed.data.order_id) {
-    await db
-      .from("orders")
-      .update({ confirm_email_logged_at: new Date().toISOString() })
-      .eq("id", parsed.data.order_id);
-  }
-  if (parsed.data.kind === "invoice" && parsed.data.invoice_id) {
-    await db
-      .from("invoices")
-      .update({ sent_at: new Date().toISOString() })
-      .eq("id", parsed.data.invoice_id);
-  }
-
+  // TODO(backend): POST /communications (email log) — and stamp
+  // orders.confirm_email_logged_at / invoices.sent_at for these kinds.
+  // Until then the email is only opened in the user's mail app, not logged.
   const mailto = `mailto:${encodeURIComponent(parsed.data.to_email)}?subject=${encodeURIComponent(parsed.data.subject)}&body=${encodeURIComponent(parsed.data.body)}`;
-  revalidatePath("/billing");
-  revalidatePath("/admin/pipeline");
-  revalidatePath(`/admin/orders/${parsed.data.order_id ?? ""}`);
-  return ok({ id: (data as { id: string }).id, mailto });
+  refreshData();
+  return ok({ id: "", mailto });
 }
 
 export async function buildOrderConfirmMailtoAction(
@@ -214,27 +123,10 @@ export async function buildOrderConfirmMailtoAction(
 > {
   const idParsed = z.string().guid().safeParse(orderId);
   if (!idParsed.success) return fail("VALIDATION_ERROR", "Invalid order");
-  const db = await rentalDb();
-  const { data: order } = await db
-    .from("orders")
-    .select(
-      "order_number, start_at, end_at, jobsite_name, purchase_order, clients(company_name, contact_name, email)",
-    )
-    .eq("id", orderId)
-    .single();
-  if (!order) return fail("DB_ERROR", "Order missing");
-  const o = order as {
-    order_number: string;
-    start_at: string;
-    end_at: string;
-    jobsite_name: string;
-    purchase_order: string;
-    clients:
-      | { company_name: string; contact_name: string; email: string }
-      | { company_name: string; contact_name: string; email: string }[]
-      | null;
-  };
-  const client = Array.isArray(o.clients) ? o.clients[0] : o.clients;
+  const detail = await getOrderDetail(orderId);
+  if (!detail) return fail("NOT_FOUND", "Order not found");
+  const o = detail.order;
+  const client = o.clients;
   const to = client?.email ?? "";
   const subject = `${COMPANY.tradingAs} — Order confirmation ${o.order_number}`;
   const body = [

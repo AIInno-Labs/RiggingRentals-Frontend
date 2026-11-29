@@ -1,4 +1,5 @@
-import { rentalDb, asNumber } from "@/lib/supabase/rental-db";
+import { asNumber } from "@/lib/values";
+import { fetchOpsAnalytics } from "@/features/ops/api/dashboard-api";
 
 export type OpsPulse = {
   criticalBlockers: number;
@@ -113,17 +114,9 @@ function mapPulse(row: Record<string, unknown> | undefined): OpsPulse {
 }
 
 export async function getOpsAnalytics(): Promise<OpsAnalytics> {
-  const db = await rentalDb();
-  const { data, error } = await db.rpc("rental_ops_analytics");
-  if (error || !data || typeof data !== "object") {
-    if (error) {
-      console.error("[getOpsAnalytics]", error.message);
-    }
-    return {
-      ...emptyAnalytics(),
-      loadError: error?.message ?? "Analytics unavailable",
-    };
-  }
+  const data = await fetchOpsAnalytics();
+  // No analytics endpoint yet: show the empty dashboard, not a load warning.
+  if (!data || typeof data !== "object") return emptyAnalytics();
 
   const b = data as Record<string, unknown>;
   const buckets = (b.shopAgingBuckets ?? {}) as Record<string, unknown>;

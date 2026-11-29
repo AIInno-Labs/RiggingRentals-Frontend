@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ActiveBadge, ToneBadge } from "@/features/super-admin/components/common/badges";
@@ -8,7 +8,6 @@ import { ClickableRow } from "@/features/super-admin/components/common/clickable
 import { EmptyState, PageHeader, Panel, PanelHeader, StackedCell } from "@/features/super-admin/components/common/layout-parts";
 import { UrlSearchInput, UrlStatusSelect, useUrlParams } from "@/features/super-admin/components/common/url-filters";
 import { useOrganizationControls } from "@/features/super-admin/components/organizations/use-organization-controls";
-import { listOrganizationsDirect } from "@/features/super-admin/api/client/browser-api";
 import { COPY } from "@/features/super-admin/constants/copy";
 import { STATE_TIME_ZONES } from "@/features/super-admin/constants/domain";
 import { QUERY } from "@/features/super-admin/constants/routes";
@@ -21,18 +20,17 @@ export function OrganizationsTable({
   organizations,
   total,
   openCreateOnLoad,
-  filters,
 }: {
   organizations: OrganizationSummary[];
   total: number;
   /** Set when arriving from the header's "Add organization" button. */
   openCreateOnLoad: boolean;
-  /** Re-fetched client-side on mount so the call is visible in DevTools — see browser-api.ts. */
-  filters: OrganizationFilters;
+  /** Current URL filters (the page already applied them). */
+  filters?: OrganizationFilters;
 }) {
   const controls = useOrganizationControls();
   const { update } = useUrlParams();
-  const [rows, setRows] = useState(organizations);
+  const rows = organizations;
 
   // Open the create dialog once, then drop ?new=1 so a refresh doesn't reopen it.
   useEffect(() => {
@@ -41,20 +39,6 @@ export function OrganizationsTable({
     update({ [QUERY.create]: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openCreateOnLoad]);
-
-  // The page above already fetched this server-side for first paint (and
-  // again after any mutation, via revalidatePath — that's what updates the
-  // `organizations` prop). This re-fetches the same data directly from the
-  // browser to the Rigg Rental backend on top of that, purely so the call is
-  // visible in the Network tab — see browser-api.ts. `organizations` stays
-  // the baseline in case the direct fetch fails.
-  useEffect(() => {
-    setRows(organizations);
-    listOrganizationsDirect(filters)
-      .then(setRows)
-      .catch((err) => console.error("[super-admin] direct organizations fetch failed", err));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [organizations, filters.q, filters.status]);
 
   return (
     <>

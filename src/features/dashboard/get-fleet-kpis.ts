@@ -1,4 +1,5 @@
-import { rentalDb, asNumber } from "@/lib/supabase/rental-db";
+import { asNumber } from "@/lib/values";
+import { fetchDashboardBundle } from "@/features/ops/api/dashboard-api";
 
 export type FleetKpis = {
   totalAssets: number;
@@ -88,9 +89,8 @@ export async function getDashboardBundle(): Promise<{
   fleetDonut: DonutSliceData[];
   pipelineDonut: DonutSliceData[];
 }> {
-  const db = await rentalDb();
-  const { data, error } = await db.rpc("rental_dashboard_bundle");
-  if (error || !data || typeof data !== "object") {
+  const data = await fetchDashboardBundle();
+  if (!data || typeof data !== "object") {
     return {
       kpis: emptyKpis(),
       recentOrders: [],

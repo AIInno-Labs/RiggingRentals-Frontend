@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { loginAction } from "@/features/auth/actions";
+import { login } from "@/features/auth/login";
 import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,7 @@ export function LoginForm() {
   function onSubmit(formData: FormData) {
     setError(null);
     startTransition(async () => {
-      const result = await loginAction({
+      const result = await login({
         email: String(formData.get("email") ?? ""),
         password: String(formData.get("password") ?? ""),
       });
@@ -62,7 +62,7 @@ export function LoginForm() {
             required
             disabled={pending}
             className="h-10 bg-white/70"
-            defaultValue="admin@rigging.demo"
+            defaultValue="superadmin@rigg-rental.local"
           />
         </div>
         <div className="flex flex-col gap-2">
@@ -75,7 +75,7 @@ export function LoginForm() {
             required
             disabled={pending}
             className="h-10 bg-white/70"
-            defaultValue="RiggingDemo1!"
+            defaultValue="superadmin123"
           />
         </div>
         {error ? (

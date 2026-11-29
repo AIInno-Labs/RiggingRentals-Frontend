@@ -9,13 +9,10 @@
 #     VERCEL_PROJECT_ID    or Vercel dashboard → Project Settings → General
 #
 #   App env vars (see .env.local.example for what each does):
-#     NEXT_PUBLIC_SUPABASE_URL          — required
-#     NEXT_PUBLIC_SUPABASE_ANON_KEY     — required
 #     NEXT_PUBLIC_APP_URL               — optional
 #     RESEND_API_KEY                    — optional (falls back to mailto)
 #     RESEND_FROM_EMAIL                 — optional
-#     RIGG_RENTAL_API_URL               — required (the Super Admin panel's only backend)
-#     NEXT_PUBLIC_RIGG_RENTAL_API_URL   — required, same value as above (client-readable; the
+#     NEXT_PUBLIC_RIGG_RENTAL_API_URL   — required: the backend API the browser calls directly (the
 #                                         backend's CORS_ALLOWED_ORIGINS must include this app's origin)
 #
 # RIGG_RENTAL_SUPERADMIN_EMAIL/PASSWORD are deliberately not set here — the
@@ -71,12 +68,9 @@ jobs:
       # stdin so it's never shown in the command line/logs.
       - name: Sync app env vars to Vercel
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
-          RIGG_RENTAL_API_URL: ${{ secrets.RIGG_RENTAL_API_URL }}
           NEXT_PUBLIC_RIGG_RENTAL_API_URL: ${{ secrets.NEXT_PUBLIC_RIGG_RENTAL_API_URL }}
         run: |
           sync_var() {
@@ -90,12 +84,9 @@ jobs:
             printf '%s' "${value}" | vercel env add "${name}" production --token="$VERCEL_TOKEN" >/dev/null
             echo "Synced ${name}"
           }
-          sync_var NEXT_PUBLIC_SUPABASE_URL
-          sync_var NEXT_PUBLIC_SUPABASE_ANON_KEY
           sync_var NEXT_PUBLIC_APP_URL
           sync_var RESEND_API_KEY
           sync_var RESEND_FROM_EMAIL
-          sync_var RIGG_RENTAL_API_URL
           sync_var NEXT_PUBLIC_RIGG_RENTAL_API_URL
 
       # Pulls the env vars just synced above (plus project/build settings)

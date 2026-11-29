@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { superAdminApi } from "@/features/super-admin/api";
+import { getServerDisplayName } from "@/features/rbac/server-profile";
 import { SuperAdminShell } from "@/features/super-admin/components/shell/super-admin-shell";
 import { COPY } from "@/features/super-admin/constants/copy";
 
@@ -9,14 +9,12 @@ export const metadata: Metadata = {
 };
 
 /**
- * Super Admin area. Front-end only for now: no sign-in and no Supabase.
- * All data comes from `superAdminApi` (mock data until the Spring Boot API is ready).
+ * Super Admin area. The middleware only lets in requests carrying a valid
+ * session cookie (set by the shared /login page). Pages and sidebar counts
+ * load in the browser; if the backend rejects the session, the API client
+ * signs out and returns to /login.
  */
 export default async function SuperAdminLayout({ children }: LayoutProps<"/super-admin">) {
-  const [profile, badges] = await Promise.all([superAdminApi.getProfile(), superAdminApi.getNavBadges()]);
-  return (
-    <SuperAdminShell userName={profile.name} badges={badges}>
-      {children}
-    </SuperAdminShell>
-  );
+  const name = await getServerDisplayName();
+  return <SuperAdminShell userName={name || COPY.shell.title}>{children}</SuperAdminShell>;
 }

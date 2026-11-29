@@ -30,6 +30,18 @@ export async function requireFleetAdmin(): Promise<
   return profile;
 }
 
+/** Org Admin only (users, roles, organization parameters). The backend checks permissions too. */
+export async function requireOrgAdmin(): Promise<
+  ActionResult<{ id: string; role: AppRole }>
+> {
+  const profile = await requireProfile();
+  if (!profile.success) return profile;
+  if (profile.data.role !== "super_admin") {
+    return fail("FORBIDDEN", "Only the organization admin can manage users, roles and settings");
+  }
+  return profile;
+}
+
 export async function requireLogisticsMutator(): Promise<
   ActionResult<{ id: string; role: AppRole }>
 > {

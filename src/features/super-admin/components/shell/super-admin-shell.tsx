@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandLogo } from "@/components/brand-logo";
@@ -10,6 +10,8 @@ import { CountBubble } from "@/features/super-admin/components/common/badges";
 import { COPY } from "@/features/super-admin/constants/copy";
 import { NAV_ITEMS, QUERY, SA_ROUTES, SIGN_OUT_HREF, type NavItem } from "@/features/super-admin/constants/routes";
 import { cn } from "@/lib/utils";
+import { superAdminApi } from "@/features/super-admin/api";
+import { useDataVersion } from "@/lib/data/refresh";
 
 export type NavBadges = Partial<Record<NonNullable<NavItem["badgeKey"]>, number>>;
 
@@ -45,8 +47,28 @@ function HeaderFind() {
   );
 }
 
-export function SuperAdminShell({ userName, badges, children }: { userName: string; badges: NavBadges; children: ReactNode }) {
+/** Sidebar counts (e.g. missing parameters), loaded from the API in the browser and refreshed after saves. */
+function useNavBadges(): NavBadges {
+  const version = useDataVersion();
+  const [badges, setBadges] = useState<NavBadges>({});
+  useEffect(() => {
+    let cancelled = false;
+    superAdminApi
+      .getNavBadges()
+      .then((b) => {
+        if (!cancelled) setBadges(b);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [version]);
+  return badges;
+}
+
+export function SuperAdminShell({ userName, children }: { userName: string; children: ReactNode }) {
   const pathname = usePathname();
+  const badges = useNavBadges();
   const badge = (item: NavItem) => (item.badgeKey ? (badges[item.badgeKey] ?? 0) : 0);
 
   return (
@@ -79,9 +101,8 @@ export function SuperAdminShell({ userName, badges, children }: { userName: stri
           <p className="truncate px-2 text-sm font-medium">{userName}</p>
           <p className="mb-2 truncate px-2 text-xs text-zinc-400">{COPY.shell.roleLine}</p>
           <Button asChild size="sm" className={cn("w-full", darkOutline)}>
-            <Link href={SIGN_OUT_HREF} prefetch={false}>
-              {COPY.shell.signOut}
-            </Link>
+            {/* Plain <a>: sign-out is a Route Handler, not a page. */}
+            <a href={SIGN_OUT_HREF}>{COPY.shell.signOut}</a>
           </Button>
         </div>
       </aside>
@@ -99,9 +120,7 @@ export function SuperAdminShell({ userName, badges, children }: { userName: stri
               <Link href={`${SA_ROUTES.organizations}?${QUERY.create}=1`}>{COPY.shell.addOrganization}</Link>
             </Button>
             <Button asChild size="sm" className={cn("md:hidden", darkOutline)}>
-              <Link href={SIGN_OUT_HREF} prefetch={false}>
-                {COPY.shell.signOutShort}
-              </Link>
+              <a href={SIGN_OUT_HREF}>{COPY.shell.signOutShort}</a>
             </Button>
           </div>
         </header>

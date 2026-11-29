@@ -26,12 +26,14 @@ import type {
 /**
  * Everything the Super Admin panel needs from the backend.
  *
- * Two implementations exist:
- *  - `mock/`  in-memory sample data (used now)
- *  - `http/`  calls the Spring Boot API (switched on with SUPER_ADMIN_API_MODE=http)
+ * Implemented in `http/`, one file per area, against the Rigg Rental Spring
+ * Boot API. Methods the backend can't serve yet throw `notAvailable()` (see
+ * http/not-available.ts) and are marked `TODO(backend)` with the endpoint
+ * they're waiting for.
  *
- * The REST endpoint for each method is listed beside it and in
- * docs/super-admin-api-contract.md.
+ * The endpoints listed beside each method are the panel's original design
+ * (docs/super-admin-api-contract.md); the real backend paths differ and are
+ * documented in each http/ module.
  */
 export interface SuperAdminApi {
   /** GET /platform/dashboard */
@@ -62,6 +64,8 @@ export interface SuperAdminApi {
   updatePrivilege(code: string, input: UpdatePrivilegeInput): Promise<void>;
   /** PATCH /platform/privileges/{code}/status  { active } */
   setPrivilegeActive(code: string, active: boolean): Promise<void>;
+  /** DELETE /privileges/{id}: MENU/FIELD only, and only while no role uses it. */
+  deletePrivilege(code: string): Promise<void>;
 
   /** GET /platform/parameters?organizationId= */
   getParameters(scope?: ParameterScope): Promise<ParameterGroupView[]>;
@@ -69,6 +73,8 @@ export interface SuperAdminApi {
   updateParameter(key: string, rawValue: string, scope?: ParameterScope): Promise<void>;
   /** DELETE /platform/parameters/{key}?organizationId=  (organization only) */
   resetParameter(key: string, organizationId: string): Promise<void>;
+  /** PUT /admin/parameters { orgEditable } (platform row): lets Org Admins change this parameter. */
+  setParameterOrgEditable(key: string, editable: boolean): Promise<void>;
   /** POST /platform/parameters/{group}/test?organizationId= */
   testParameterGroup(group: ParameterGroupId, scope?: ParameterScope): Promise<ConnectionTestResult>;
 
@@ -99,7 +105,18 @@ export interface SuperAdminApi {
   disableMfa(): Promise<void>;
 }
 
-export type ApiErrorCode = "VALIDATION" | "CONFLICT" | "NOT_FOUND" | "FORBIDDEN" | "UNAVAILABLE" | "UNKNOWN";
+export type ApiErrorCode =
+  | "VALIDATION"
+  | "CONFLICT"
+  | "NOT_FOUND"
+  | "FORBIDDEN"
+  /** No valid Super Admin session: sign in again. */
+  | "UNAUTHENTICATED"
+  /** The backend can't be reached or is misconfigured. */
+  | "UNAVAILABLE"
+  /** The backend doesn't support this feature yet. */
+  | "NOT_AVAILABLE"
+  | "UNKNOWN";
 
 /** Error thrown by any API implementation; `message` is safe to show users. */
 export class ApiError extends Error {
@@ -112,3 +129,6 @@ export class ApiError extends Error {
     this.name = "ApiError";
   }
 }
+
+export const isApiError = (error: unknown, code: ApiErrorCode): error is ApiError =>
+  error instanceof ApiError && error.code === code;

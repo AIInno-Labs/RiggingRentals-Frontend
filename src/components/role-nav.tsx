@@ -192,7 +192,7 @@ export function RoleNav({
   if (variant === "bottom") {
     const bottomLinks: NavLink[] = showOpsHome
       ? [
-          { href: "/admin", label: "Home", title: "Command center" },
+          { href: "/", label: "Home", title: "Command center" },
           ...(activeMajor?.minors ?? majors[0]?.minors ?? []),
         ]
       : (activeMajor?.minors ?? majors[0]?.minors ?? []);
@@ -257,10 +257,10 @@ export function RoleNav({
     <nav aria-label="Modules" className="flex flex-col gap-2">
       {showOpsHome ? (
         <NavItem
-          link={{ href: "/admin", label: "Home", title: "Command center" }}
+          link={{ href: "/", label: "Home", title: "Command center" }}
           variant="side"
-          active={pathname === "/admin"}
-          badge={badges?.["/admin"]}
+          active={pathname === "/"}
+          badge={badges?.["/"]}
         />
       ) : null}
       {majors.map((m) => (

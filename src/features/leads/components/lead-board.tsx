@@ -537,7 +537,7 @@ export function LeadBoard({ leads }: { leads: LeadRow[] }) {
                       if (!r.success) toast.error(r.error.message);
                       else {
                         toast.success("Client ready — opening new quote");
-                        router.push(`/admin/orders/new?client=${r.data.client_id}`);
+                        router.push(`/orders/new?client=${r.data.client_id}`);
                       }
                     })
                   }
