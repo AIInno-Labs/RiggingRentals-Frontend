@@ -10,6 +10,7 @@ import { ApiError } from "@/features/super-admin/api/contract";
 import {
   convertInquiry,
   createInquiry,
+  createQuote,
   updateInquiryStatus,
 } from "@/features/ops/api/rental-api";
 import { getOrderDetail } from "@/features/ops/api/orders-api";
@@ -87,6 +88,34 @@ export async function convertLeadToClientAction(
   } catch (error) {
     if (error instanceof ApiError) return fail(error.code, error.message);
     return fail("DB_ERROR", "Could not convert the enquiry");
+  }
+}
+
+/**
+ * Converts the lead to a client (if needed) and opens a backend Quote
+ * header for it, marking the inquiry "quoted".
+ */
+export async function convertLeadToQuoteAction(
+  leadId: string,
+): Promise<ActionResult<{ client_id: string; quote_id?: string; quote_no?: string }>> {
+  const converted = await convertLeadToClientAction(leadId);
+  if (!converted.success) return converted;
+
+  try {
+    const quote = await createQuote({
+      inquiry_id: leadId,
+      customer_id: converted.data.client_id,
+    });
+    await updateInquiryStatus(leadId, "quoted");
+    refreshData();
+    return ok({
+      client_id: converted.data.client_id,
+      quote_id: quote.id,
+      quote_no: quote.quote_no,
+    });
+  } catch (error) {
+    if (error instanceof ApiError) return fail(error.code, error.message);
+    return fail("DB_ERROR", "Could not open a quote for this enquiry");
   }
 }
 

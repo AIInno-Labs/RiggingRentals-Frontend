@@ -69,6 +69,12 @@ type BackendInquiry = {
   customerId: string | null;
 };
 
+type BackendQuote = {
+  id: string;
+  quoteNo: string;
+  status: string | null;
+};
+
 export type ApiCatalogRow = {
   id: string;
   sku: string;
@@ -404,6 +410,17 @@ export async function updateInquiryStatus(id: string, status: string): Promise<{
 export async function convertInquiry(id: string): Promise<{ client_id: string }> {
   const customer = await request<BackendCustomer>("POST", `/inquiries/${id}/convert`);
   return { client_id: customer.id };
+}
+
+/** Creates a Quote header for an inquiry already converted to a customer. */
+export async function createQuote(input: {
+  inquiry_id: string;
+  customer_id: string;
+}): Promise<{ id: string; quote_no: string }> {
+  const saved = await request<BackendQuote>("POST", "/quotes", {
+    body: { inquiryId: input.inquiry_id, customerId: input.customer_id },
+  });
+  return { id: saved.id, quote_no: saved.quoteNo };
 }
 
 function toClient(customer: BackendCustomer): ApiClientRow {

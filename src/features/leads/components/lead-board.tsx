@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  convertLeadToClientAction,
+  convertLeadToQuoteAction,
   createLeadAction,
   updateLeadStatusAction,
 } from "@/features/leads/actions";
@@ -533,10 +533,14 @@ export function LeadBoard({ leads }: { leads: LeadRow[] }) {
                   disabled={pending}
                   onClick={() =>
                     start(async () => {
-                      const r = await convertLeadToClientAction(lead.id);
+                      const r = await convertLeadToQuoteAction(lead.id);
                       if (!r.success) toast.error(r.error.message);
                       else {
-                        toast.success("Client ready — opening new quote");
+                        toast.success(
+                          r.data.quote_no
+                            ? `Quote ${r.data.quote_no} opened — building order`
+                            : "Client ready — opening new quote",
+                        );
                         router.push(`/orders/new?client=${r.data.client_id}`);
                       }
                     })
