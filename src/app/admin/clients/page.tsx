@@ -1,6 +1,8 @@
 import { rentalDb } from "@/lib/supabase/rental-db";
 import { isNoiseClient } from "@/features/catalog/is-noise-client";
 import { ClientsDirectory } from "@/features/catalog/components/clients-directory";
+import { usesRentalApi } from "@/features/ops/api/session";
+import { listClients } from "@/features/ops/api/rental-api";
 
 export default async function ClientsPage({
   searchParams,
@@ -8,13 +10,23 @@ export default async function ClientsPage({
   searchParams: Promise<{ q?: string }>;
 }) {
   const sp = await searchParams;
-  const db = await rentalDb();
-  const { data } = await db
-    .from("clients")
-    .select("*")
-    .order("company_name");
+  const rows = await usesRentalApi()
+    ? await listClients()
+    : await (async () => {
+        const db = await rentalDb();
+        const { data } = await db.from("clients").select("*").order("company_name");
+        return (data ?? []) as {
+          id: string;
+          company_name: string;
+          contact_name: string;
+          email: string;
+          phone: string;
+          credit_account: boolean;
+          on_stop: boolean;
+        }[];
+      })();
 
-  const clients = (data ?? [])
+  const clients = rows
     .filter(
       (row) =>
         !isNoiseClient(

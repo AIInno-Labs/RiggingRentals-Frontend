@@ -9,6 +9,13 @@ import {
   sanitizeCompanyName,
   sanitizeContactName,
 } from "@/features/leads/parse-email-lead";
+import { ApiError } from "@/features/super-admin/api/contract";
+import { usesRentalApi } from "@/features/ops/api/session";
+import {
+  convertInquiry,
+  createInquiry,
+  updateInquiryStatus,
+} from "@/features/ops/api/rental-api";
 
 const leadSchema = z.object({
   source: z.enum(["phone", "email", "walk_in", "other"]).default("phone"),
@@ -35,6 +42,21 @@ export async function createLeadAction(
       "VALIDATION_ERROR",
       "Company looks like an email greeting — enter the client company name.",
     );
+  }
+  if (await usesRentalApi()) {
+    try {
+      const saved = await createInquiry({
+        ...parsed.data,
+        company_name,
+        contact_name: sanitizeContactName(parsed.data.contact_name),
+      });
+      revalidatePath("/admin/leads");
+      revalidatePath("/admin/pipeline");
+      return ok(saved);
+    } catch (error) {
+      if (error instanceof ApiError) return fail(error.code, error.message);
+      return fail("DB_ERROR", "Could not save the enquiry");
+    }
   }
   const db = await rentalDb();
   const { data: userData } = await db.auth.getUser();
@@ -65,6 +87,17 @@ export async function updateLeadStatusAction(
   if (!parsed.success) {
     return fail("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid");
   }
+  if (await usesRentalApi()) {
+    try {
+      const saved = await updateInquiryStatus(parsed.data.id, parsed.data.status);
+      revalidatePath("/admin/leads");
+      revalidatePath("/admin/pipeline");
+      return ok(saved);
+    } catch (error) {
+      if (error instanceof ApiError) return fail(error.code, error.message);
+      return fail("DB_ERROR", "Could not update the enquiry");
+    }
+  }
   const db = await rentalDb();
   const { error } = await db
     .from("leads")
@@ -80,6 +113,18 @@ export async function convertLeadToClientAction(
 ): Promise<ActionResult<{ client_id: string }>> {
   const idParsed = z.string().guid().safeParse(leadId);
   if (!idParsed.success) return fail("VALIDATION_ERROR", "Invalid lead");
+  if (await usesRentalApi()) {
+    try {
+      const saved = await convertInquiry(leadId);
+      revalidatePath("/admin/leads");
+      revalidatePath("/admin/clients");
+      revalidatePath("/admin/pipeline");
+      return ok(saved);
+    } catch (error) {
+      if (error instanceof ApiError) return fail(error.code, error.message);
+      return fail("DB_ERROR", "Could not convert the enquiry");
+    }
+  }
   const db = await rentalDb();
   const { data: lead } = await db
     .from("leads")

@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { rentalDb, asNumber } from "@/lib/supabase/rental-db";
 import { ClientForm } from "@/features/catalog/components/client-form";
+import { usesRentalApi } from "@/features/ops/api/session";
+import { getClient } from "@/features/ops/api/rental-api";
 import {
   Card,
   CardContent,
@@ -25,15 +27,7 @@ export default async function ClientDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const db = await rentalDb();
-  const { data: client } = await db
-    .from("clients")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
-  if (!client) notFound();
-
-  const c = client as {
+  let c: {
     id: string;
     company_name: string;
     contact_name: string;
@@ -47,14 +41,30 @@ export default async function ClientDetailPage({
     on_stop: boolean;
     on_stop_reason: string;
   };
+  let orders: unknown[] = [];
 
-  const { data: orders } = await db
-    .from("orders")
-    .select(
-      "id, order_number, status, start_at, end_at, jobsite_name, purchase_order, security_deposit",
-    )
-    .eq("client_id", id)
-    .order("start_at", { ascending: false });
+  if (await usesRentalApi()) {
+    const client = await getClient(id);
+    if (!client) notFound();
+    c = client;
+  } else {
+    const db = await rentalDb();
+    const { data: client } = await db
+      .from("clients")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+    if (!client) notFound();
+    c = client as typeof c;
+    const { data } = await db
+      .from("orders")
+      .select(
+        "id, order_number, status, start_at, end_at, jobsite_name, purchase_order, security_deposit",
+      )
+      .eq("client_id", id)
+      .order("start_at", { ascending: false });
+    orders = data ?? [];
+  }
 
   return (
     <div className="space-y-4">

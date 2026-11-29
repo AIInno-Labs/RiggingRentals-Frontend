@@ -7,8 +7,21 @@ import { rentalDb } from "@/lib/supabase/rental-db";
 import { createClient } from "@/lib/supabase/server";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { requireFleetAdmin, requireProfile } from "@/features/rbac/require-role";
+import { ApiError } from "@/features/super-admin/api/contract";
+import { usesRentalApi } from "@/features/ops/api/session";
+import {
+  createInstrument,
+  saveCatalogModel,
+  saveClient,
+  updateInstrumentCertificate,
+} from "@/features/ops/api/rental-api";
 
 const CERT_BUCKET = "rental-certificates";
+
+function apiFailure<T>(error: unknown): ActionResult<T> | null {
+  if (error instanceof ApiError) return fail(error.code, error.message);
+  return null;
+}
 
 export async function upsertClientAction(
   input: unknown,
@@ -19,6 +32,16 @@ export async function upsertClientAction(
   const parsed = clientSchema.safeParse(input);
   if (!parsed.success) {
     return fail("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid");
+  }
+  if (await usesRentalApi()) {
+    try {
+      const saved = await saveClient(parsed.data, id);
+      revalidatePath("/admin/clients");
+      if (id) revalidatePath(`/admin/clients/${id}`);
+      return ok(saved);
+    } catch (error) {
+      return apiFailure(error) ?? fail("DB_ERROR", "Could not save the client");
+    }
   }
   const db = await rentalDb();
   if (id) {
@@ -57,6 +80,19 @@ export async function upsertCatalogAction(
     ...dbData,
     dimensions: dims,
   };
+  if (await usesRentalApi()) {
+    try {
+      const saved = await saveCatalogModel(
+        { ...parsed.data, dimensions: dims },
+        id,
+      );
+      revalidatePath("/admin/catalog");
+      revalidatePath("/admin/availability");
+      return ok(saved);
+    } catch (error) {
+      return apiFailure(error) ?? fail("DB_ERROR", "Could not save the catalog model");
+    }
+  }
   const db = await rentalDb();
   if (id) {
     const { error } = await db
@@ -86,12 +122,22 @@ export async function createAssetAction(
   if (!parsed.success) {
     return fail("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid");
   }
-  const db = await rentalDb();
   const payload = {
     ...parsed.data,
     certificate_expires_at: parsed.data.certificate_expires_at || null,
     next_inspection_at: parsed.data.next_inspection_at || null,
   };
+  if (await usesRentalApi()) {
+    try {
+      const saved = await createInstrument(payload);
+      revalidatePath("/admin/catalog");
+      revalidatePath("/admin/availability");
+      return ok(saved);
+    } catch (error) {
+      return apiFailure(error) ?? fail("DB_ERROR", "Could not save the unit");
+    }
+  }
+  const db = await rentalDb();
   const { data, error } = await db
     .from("equipment_assets")
     .insert(payload)
@@ -112,8 +158,30 @@ export async function updateAssetCertAction(
   if (!parsed.success) {
     return fail("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid");
   }
-  const db = await rentalDb();
   const { id, ...rest } = parsed.data;
+  if (await usesRentalApi()) {
+    if (rest.certificate_file_path || rest.certificate_file_name) {
+      return fail(
+        "NOT_AVAILABLE",
+        "Certificate files are not stored by the rental API yet.",
+      );
+    }
+    try {
+      const saved = await updateInstrumentCertificate({
+        id,
+        certificate_number: rest.certificate_number,
+        certificate_type: rest.certificate_type,
+        certificate_expires_at: rest.certificate_expires_at || null,
+        next_inspection_at: rest.next_inspection_at || null,
+      });
+      revalidatePath("/admin/catalog");
+      revalidatePath("/workshop");
+      return ok(saved);
+    } catch (error) {
+      return apiFailure(error) ?? fail("DB_ERROR", "Could not update the certificate");
+    }
+  }
+  const db = await rentalDb();
   const patch: Record<string, unknown> = {
     certificate_number: rest.certificate_number,
     certificate_type: rest.certificate_type,
@@ -139,6 +207,9 @@ export async function getCertificateDownloadUrlAction(
   const auth = await requireProfile();
   if (!auth.success) return auth;
   if (!assetId) return fail("VALIDATION_ERROR", "Asset id required");
+  if (await usesRentalApi()) {
+    return fail("NOT_AVAILABLE", "No certificate file on this unit");
+  }
 
   const db = await rentalDb();
   const { data, error } = await db
@@ -175,6 +246,12 @@ export async function clearCertificateFileAction(
   const auth = await requireFleetAdmin();
   if (!auth.success) return auth;
   if (!assetId) return fail("VALIDATION_ERROR", "Asset id required");
+  if (await usesRentalApi()) {
+    return fail(
+      "NOT_AVAILABLE",
+      "Certificate files are not stored by the rental API yet.",
+    );
+  }
 
   const db = await rentalDb();
   const { data, error } = await db

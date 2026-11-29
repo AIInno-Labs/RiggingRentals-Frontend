@@ -4,6 +4,8 @@ import { unwrapOne } from "@/lib/supabase/relations";
 import { getCurrentProfile } from "@/features/rbac/get-current-profile";
 import { canManageFleet } from "@/features/rbac/route-access";
 import { parseDimensions } from "@/features/catalog/dimensions-spec";
+import { usesRentalApi } from "@/features/ops/api/session";
+import { listAssets, listCatalog } from "@/features/ops/api/rental-api";
 import {
   FleetConsole,
   type FleetAssetRow,
@@ -13,6 +15,28 @@ import {
 export default async function CatalogPage() {
   const profile = await getCurrentProfile();
   const manageFleet = profile ? canManageFleet(profile.role) : false;
+
+  if (await usesRentalApi()) {
+    const [catalogRows, assetRows] = await Promise.all([listCatalog(), listAssets()]);
+    const catalog: FleetCatalogRow[] = catalogRows.map((row) => {
+      const { weight, length } = parseDimensions(row.dimensions);
+      return { ...row, weight, length };
+    });
+    const assets: FleetAssetRow[] = assetRows;
+    return (
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Loading fleet…</p>}>
+        <FleetConsole
+          manageFleet={manageFleet}
+          catalog={catalog}
+          assets={assets}
+          catalogOptions={catalog.map((c) => ({
+            id: c.id,
+            label: `${c.sku} — ${c.name}`,
+          }))}
+        />
+      </Suspense>
+    );
+  }
 
   const db = await rentalDb();
   const [{ data: catalog }, { data: assets }] = await Promise.all([

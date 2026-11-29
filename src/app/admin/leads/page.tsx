@@ -1,8 +1,44 @@
 import { LeadBoard, LeadIntakeForm } from "@/features/leads/components/lead-board";
 import { rentalDb, asNumber } from "@/lib/supabase/rental-db";
 import { isNoiseClient } from "@/features/catalog/is-noise-client";
+import { usesRentalApi } from "@/features/ops/api/session";
+import { listCatalog, listClients, listInquiries } from "@/features/ops/api/rental-api";
 
 export default async function LeadsPage() {
+  if (await usesRentalApi()) {
+    const [inquiries, clients, catalog] = await Promise.all([
+      listInquiries(),
+      listClients(),
+      listCatalog(),
+    ]);
+    const leads = inquiries
+      .filter((lead) => lead.status !== "lost" && lead.status !== "won")
+      .filter((lead) => !isNoiseClient(lead));
+    const clientMatches = clients
+      .filter((client) => !isNoiseClient(client))
+      .map((client) => ({
+        id: client.id,
+        company_name: client.company_name,
+        contact_name: client.contact_name,
+        email: client.email,
+        phone: client.phone,
+        order_count: 0,
+      }));
+    return (
+      <LeadsLayout
+        leads={leads}
+        clients={clientMatches}
+        catalog={catalog
+          .filter((row) => row.is_active)
+          .map((row) => ({
+            sku: row.sku,
+            name: row.name,
+            description: row.description,
+          }))}
+      />
+    );
+  }
+
   const db = await rentalDb();
   const [{ data }, { data: clients }, { data: orderRows }, { data: catalog }] =
     await Promise.all([
@@ -69,6 +105,50 @@ export default async function LeadsPage() {
   }).filter((l) => !isNoiseClient(l));
 
   return (
+    <LeadsLayout
+      leads={leads}
+      clients={clientMatches}
+      catalog={(catalog ?? []).map((row) => {
+        const r = row as { sku: string; name: string; description?: string };
+        return {
+          sku: r.sku ?? "",
+          name: r.name ?? "",
+          description: r.description ?? "",
+        };
+      })}
+    />
+  );
+}
+
+function LeadsLayout({
+  leads,
+  clients,
+  catalog,
+}: {
+  leads: {
+    id: string;
+    source: string;
+    company_name: string;
+    contact_name: string;
+    email: string;
+    phone: string;
+    notes: string;
+    estimate_notes: string;
+    estimated_value: number;
+    status: string;
+    client_id: string | null;
+  }[];
+  clients: {
+    id: string;
+    company_name: string;
+    contact_name: string;
+    email: string;
+    phone: string;
+    order_count: number;
+  }[];
+  catalog: { sku: string; name: string; description: string }[];
+}) {
+  return (
     <div className="space-y-6">
       <div>
         <h2 className="font-display text-2xl font-semibold">Enquiries</h2>
@@ -78,17 +158,7 @@ export default async function LeadsPage() {
       </div>
       <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
         <div className="flex min-h-[28rem] flex-col lg:max-h-[70vh] lg:overflow-y-auto">
-          <LeadIntakeForm
-            clients={clientMatches}
-            catalog={(catalog ?? []).map((row) => {
-              const r = row as { sku: string; name: string; description?: string };
-              return {
-                sku: r.sku ?? "",
-                name: r.name ?? "",
-                description: r.description ?? "",
-              };
-            })}
-          />
+          <LeadIntakeForm clients={clients} catalog={catalog} />
         </div>
         <div className="flex min-h-[28rem] flex-col lg:max-h-[70vh] lg:overflow-y-auto">
           <LeadBoard leads={leads} />

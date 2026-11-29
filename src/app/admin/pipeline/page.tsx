@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { rentalDb } from "@/lib/supabase/rental-db";
+import { usesRentalApi } from "@/features/ops/api/session";
+import { listInquiries } from "@/features/ops/api/rental-api";
 import { OrderPipelineTable } from "@/features/orders/components/order-pipeline-table";
 import type { OrderStatus } from "@/features/domain/types";
 import { Button } from "@/components/ui/button";
@@ -27,7 +29,8 @@ export default async function PipelinePage({
   const q = sp.q?.trim() ?? "";
   const db = await rentalDb();
 
-  const [{ data }, { count: leadCount }, { data: itemRows }] = await Promise.all([
+  const apiLeads = await usesRentalApi();
+  const [{ data }, leadCount, { data: itemRows }] = await Promise.all([
     db
       .from("orders")
       .select(
@@ -35,11 +38,16 @@ export default async function PipelinePage({
       )
       .neq("status", "cancelled")
       .order("created_at", { ascending: false }),
-    db
-      .from("leads")
-      .select("id", { count: "exact", head: true })
-      .neq("status", "lost")
-      .neq("status", "won"),
+    apiLeads
+      ? listInquiries().then(
+          (rows) => rows.filter((lead) => lead.status !== "lost" && lead.status !== "won").length,
+        )
+      : db
+          .from("leads")
+          .select("id", { count: "exact", head: true })
+          .neq("status", "lost")
+          .neq("status", "won")
+          .then(({ count }) => count ?? 0),
     db
       .from("order_items")
       .select("order_id, quantity, equipment_catalog(name, sku)"),

@@ -1,4 +1,6 @@
 import { rentalDb } from "@/lib/supabase/rental-db";
+import { usesRentalApi } from "@/features/ops/api/session";
+import { listAssets, listCatalog } from "@/features/ops/api/rental-api";
 import { AvailabilityGrid } from "@/features/availability/components/availability-grid";
 import type {
   AvailabilityBooking,
@@ -68,23 +70,34 @@ export default async function AvailabilityPage({
   const sp = await searchParams;
   const view = sp.view === "rates" ? "rates" : "yard";
   const { days, from, to } = resolveWindow(sp.from, sp.to);
-  const db = await rentalDb();
+  const api = await usesRentalApi();
+  const db = api ? null : await rentalDb();
   const [{ data: catalog }, { data: assets }, { data: items }, { data: wos }] =
-    await Promise.all([
-      db
+    api
+      ? await (async () => {
+          const [models, units] = await Promise.all([listCatalog(), listAssets()]);
+          return [
+            { data: models.filter((row) => row.is_active) },
+            { data: units },
+            { data: [] as unknown[] },
+            { data: [] as unknown[] },
+          ] as const;
+        })()
+      : await Promise.all([
+      db!
         .from("equipment_catalog")
         .select(
           "id, sku, name, category, daily_rate, weekly_rate, monthly_rate, tracks_meter",
         )
         .eq("is_active", true)
         .order("sku"),
-      db
+      db!
         .from("equipment_assets")
         .select("id, catalog_id, status, serial_number, certificate_expires_at"),
-      db.from("order_items").select(
+      db!.from("order_items").select(
         "catalog_id, quantity, orders!inner(id, order_number, status, start_at, end_at, off_rent_at, clients(company_name))",
       ),
-      db
+      db!
         .from("maintenance_work_orders")
         .select(
           "id, title, status, due_at, asset_id, equipment_assets(catalog_id, serial_number)",

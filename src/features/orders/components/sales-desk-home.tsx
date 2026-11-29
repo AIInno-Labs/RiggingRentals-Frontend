@@ -3,6 +3,8 @@ import { rentalDb } from "@/lib/supabase/rental-db";
 import { FollowUpsPanel } from "@/features/dashboard/components/follow-ups-panel";
 import { getFollowUps } from "@/features/dashboard/get-follow-ups";
 import { isNoiseClient } from "@/features/catalog/is-noise-client";
+import { usesRentalApi } from "@/features/ops/api/session";
+import { listInquiries } from "@/features/ops/api/rental-api";
 
 export async function SalesDeskHome() {
   const db = await rentalDb();
@@ -11,7 +13,7 @@ export async function SalesDeskHome() {
     { count: confirmedCount },
     { count: onRentCount },
     followUps,
-    { data: openLeads },
+    openLeads,
   ] = await Promise.all([
     db
       .from("orders")
@@ -26,20 +28,33 @@ export async function SalesDeskHome() {
       .select("id", { count: "exact", head: true })
       .eq("status", "dispatched"),
     getFollowUps(),
-    db
-      .from("leads")
-      .select("id, company_name, contact_name, status")
-      .neq("status", "lost")
-      .neq("status", "won")
-      .order("created_at", { ascending: false })
-      .limit(6),
+    (await usesRentalApi())
+      ? listInquiries().then((rows) =>
+          rows
+            .filter((lead) => lead.status !== "lost" && lead.status !== "won")
+            .slice(0, 6)
+            .map((lead) => ({
+              id: lead.id,
+              company_name: lead.company_name,
+              contact_name: lead.contact_name,
+              status: lead.status,
+            })),
+        )
+      : db
+          .from("leads")
+          .select("id, company_name, contact_name, status")
+          .neq("status", "lost")
+          .neq("status", "won")
+          .order("created_at", { ascending: false })
+          .limit(6)
+          .then(({ data }) => data ?? []),
   ]);
 
   const salesFollowUps = followUps.filter((f) =>
     ["quote_expiring", "account_stop", "off_hire"].includes(f.kind),
   );
 
-  const convertItems = (openLeads ?? [])
+  const convertItems = openLeads
     .filter(
       (row) =>
         !isNoiseClient(
