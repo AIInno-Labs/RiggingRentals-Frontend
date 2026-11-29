@@ -478,8 +478,8 @@ export function OrderBuilderForm({
             );
             router.push(
               initial
-                ? `/admin/orders/${initial.orderId}`
-                : "/admin/pipeline",
+                ? `/orders/${initial.orderId}`
+                : "/pipeline",
             );
             router.refresh();
           } catch (err) {
@@ -658,7 +658,7 @@ export function OrderBuilderForm({
                 <>
                   {" "}
                   <Link
-                    href={`/admin/availability?from=${startAt}&to=${endAt}`}
+                    href={`/availability?from=${startAt}&to=${endAt}`}
                     className="brand-link font-medium"
                   >
                     See yard for these dates

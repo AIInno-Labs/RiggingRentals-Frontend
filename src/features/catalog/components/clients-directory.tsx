@@ -145,7 +145,7 @@ export function ClientsDirectory({
                 <TableRow key={row.id}>
                   <TableCell className="font-medium">
                     <Link
-                      href={`/admin/clients/${row.id}`}
+                      href={`/clients/${row.id}`}
                       className="brand-link"
                     >
                       {row.company_name}
@@ -171,14 +171,14 @@ export function ClientsDirectory({
                   <TableCell>{row.phone}</TableCell>
                   <TableCell className="whitespace-nowrap">
                     <Link
-                      href={`/admin/orders/new?client=${row.id}`}
+                      href={`/orders/new?client=${row.id}`}
                       className="text-xs font-medium brand-link"
                     >
                       New quote
                     </Link>
                     <span className="mx-1.5 text-muted-foreground">·</span>
                     <Link
-                      href={`/admin/clients/${row.id}`}
+                      href={`/clients/${row.id}`}
                       className="text-xs font-medium text-muted-foreground hover:text-foreground"
                     >
                       Edit

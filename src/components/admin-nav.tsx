@@ -5,14 +5,14 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
-  { href: "/admin", label: "Dashboard" },
-  { href: "/admin/pipeline", label: "Orders" },
-  { href: "/admin/orders/new", label: "New order" },
-  { href: "/admin/availability", label: "Availability" },
-  { href: "/admin/logistics", label: "Logistics" },
-  { href: "/admin/maintenance", label: "Maintenance" },
-  { href: "/admin/clients", label: "Clients" },
-  { href: "/admin/catalog", label: "Catalog" },
+  { href: "/", label: "Dashboard" },
+  { href: "/pipeline", label: "Orders" },
+  { href: "/orders/new", label: "New order" },
+  { href: "/availability", label: "Availability" },
+  { href: "/logistics", label: "Logistics" },
+  { href: "/maintenance", label: "Maintenance" },
+  { href: "/clients", label: "Clients" },
+  { href: "/catalog", label: "Catalog" },
 ];
 
 export function AdminNav() {
@@ -22,8 +22,8 @@ export function AdminNav() {
     <nav className="mb-6 flex gap-1 overflow-x-auto rounded-xl border border-[#d4d4d8] bg-[#ffffff]/90 p-1 shadow-sm backdrop-blur">
       {LINKS.map((link) => {
         const active =
-          link.href === "/admin"
-            ? pathname === "/admin"
+          link.href === "/"
+            ? pathname === "/"
             : pathname.startsWith(link.href);
         return (
           <Link

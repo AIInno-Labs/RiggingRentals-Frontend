@@ -1,4 +1,3 @@
-import "server-only";
 import { ApiError, type SuperAdminApi } from "@/features/super-admin/api/contract";
 import { request } from "@/features/super-admin/api/http/client";
 import {
@@ -72,6 +71,7 @@ export const parametersApi = {
             overriddenBy: allOwn
               ? [...allOwn.entries()].filter(([, rows]) => rows.has(def.key)).map(([id]) => codeOf.get(id) ?? id)
               : [],
+            orgEditable: platform.get(def.key)?.orgEditable === true,
             missing: missing.has(def.key),
           };
         }),
@@ -91,6 +91,25 @@ export const parametersApi = {
         paramType: BACKEND_PARAM_TYPE[def.type],
         description: def.label,
         organizationId: orgId ? Number(orgId) : null,
+      },
+    });
+  },
+
+  /**
+   * Marks the platform row org-editable (or not). The backend's upsert also
+   * writes the value, so the current platform value is sent back unchanged.
+   */
+  async setParameterOrgEditable(key, editable) {
+    const def = definitionFor(key);
+    const row = (await loadPlatformParameters()).get(key);
+    await request("PUT", "/admin/parameters", {
+      body: {
+        paramName: def.key,
+        paramValue: row?.paramValue ?? null,
+        paramType: row?.paramType ?? BACKEND_PARAM_TYPE[def.type],
+        description: row?.description ?? def.label,
+        organizationId: null,
+        orgEditable: editable,
       },
     });
   },
@@ -120,4 +139,7 @@ export const parametersApi = {
     //   return request<ConnectionTestResult>("POST", `/admin/parameters/${groupId}/test`, { query: { organizationId: orgId } });
     return notAvailable(`A live ${group.name} connection test`);
   },
-} satisfies Pick<SuperAdminApi, "getParameters" | "updateParameter" | "resetParameter" | "testParameterGroup">;
+} satisfies Pick<
+  SuperAdminApi,
+  "getParameters" | "updateParameter" | "resetParameter" | "setParameterOrgEditable" | "testParameterGroup"
+>;

@@ -1,4 +1,3 @@
-import "server-only";
 import { ApiError, type SuperAdminApi } from "@/features/super-admin/api/contract";
 import { notAvailable } from "@/features/super-admin/api/http/not-available";
 import { EMAIL_TEMPLATES_SEED, type EmailTemplateRecord } from "@/features/super-admin/api/mock/email-templates-seed";

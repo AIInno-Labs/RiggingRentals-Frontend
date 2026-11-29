@@ -1,4 +1,6 @@
-import { rentalDb, asNumber } from "@/lib/supabase/rental-db";
+import { asNumber } from "@/lib/values";
+import { listAssets, listCatalog } from "@/features/ops/api/rental-api";
+import { listBookedLines } from "@/features/ops/api/orders-api";
 import { ACTIVE_ORDER_STATUSES } from "@/features/domain/types";
 import {
   certBlocksHire,
@@ -31,28 +33,17 @@ export async function getHirePressure(
   dayCount = 14,
   limit = 6,
 ): Promise<HirePressureRow[]> {
-  const db = await rentalDb();
   const windowStart = new Date();
   windowStart.setUTCHours(0, 0, 0, 0);
   const windowEnd = addDays(windowStart, dayCount);
   windowEnd.setUTCHours(23, 59, 59, 999);
 
-  const [{ data: catalog }, { data: assets }, { data: items }] =
-    await Promise.all([
-      db
-        .from("equipment_catalog")
-        .select("id, sku, name, category")
-        .eq("is_active", true),
-      db
-        .from("equipment_assets")
-        .select("id, catalog_id, status, certificate_expires_at"),
-      db
-        .from("order_items")
-        .select(
-          "catalog_id, quantity, orders!inner(id, status, start_at, end_at, off_rent_at)",
-        )
-        .not("catalog_id", "is", null),
-    ]);
+  const [models, assets, items] = await Promise.all([
+    listCatalog(),
+    listAssets(),
+    listBookedLines(),
+  ]);
+  const catalog = models.filter((row) => row.is_active);
 
   const assetsByCatalog = new Map<
     string,
@@ -81,29 +72,10 @@ export async function getHirePressure(
   const demands: Demand[] = [];
   const active = new Set(ACTIVE_ORDER_STATUSES);
 
-  for (const row of items ?? []) {
-    const r = row as {
-      catalog_id: string | null;
-      quantity: number;
-      orders:
-        | {
-            status: string;
-            start_at: string;
-            end_at: string;
-            off_rent_at: string | null;
-          }
-        | {
-            status: string;
-            start_at: string;
-            end_at: string;
-            off_rent_at: string | null;
-          }[];
-    };
+  for (const r of items) {
     if (!r.catalog_id) continue;
-    const o = Array.isArray(r.orders) ? r.orders[0] : r.orders;
-    if (!o || !active.has(o.status as (typeof ACTIVE_ORDER_STATUSES)[number])) {
-      continue;
-    }
+    const o = r.order;
+    if (!active.has(o.status)) continue;
     const start = new Date(o.start_at);
     const end = new Date(o.off_rent_at ?? o.end_at);
     if (!rangesOverlap(start, end, windowStart, windowEnd)) continue;

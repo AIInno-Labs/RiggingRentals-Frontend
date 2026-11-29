@@ -1,3 +1,6 @@
+"use client";
+
+import { clientPage } from "@/lib/data/client-page";
 import Link from "next/link";
 import { superAdminApi } from "@/features/super-admin/api";
 import { OrganizationsOverview } from "@/features/super-admin/components/dashboard/organizations-overview";
@@ -7,7 +10,7 @@ import { SA_ROUTES } from "@/features/super-admin/constants/routes";
 
 const T = COPY.dashboard;
 
-export default async function SuperAdminDashboardPage() {
+async function SuperAdminDashboardPage() {
   const [summary, organizations] = await Promise.all([superAdminApi.getDashboardSummary(), superAdminApi.listOrganizations()]);
   const gaps = summary.missingParameters;
   const links: [string, string][] = [
@@ -76,3 +79,6 @@ export default async function SuperAdminDashboardPage() {
     </>
   );
 }
+
+/** Loads in the browser: every backend call goes straight from the browser to the API. */
+export default clientPage(SuperAdminDashboardPage);

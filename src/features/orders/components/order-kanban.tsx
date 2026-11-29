@@ -277,7 +277,7 @@ export function OrderKanban({
       {filtered.length === 0 ? (
         <p className="rounded-xl border border-dashed border-[#d4d4d8] px-4 py-8 text-center text-sm text-muted-foreground">
           No quotes/orders match. Open{" "}
-          <Link href="/admin/leads" className="brand-link">
+          <Link href="/leads" className="brand-link">
             Enquiries
           </Link>
           {" "}
@@ -323,7 +323,7 @@ export function OrderKanban({
                           className="rounded-md border border-border bg-background p-3 shadow-sm"
                         >
                           <Link
-                            href={`/admin/orders/${order.id}`}
+                            href={`/orders/${order.id}`}
                             className="font-medium hover:underline"
                           >
                             {order.order_number}

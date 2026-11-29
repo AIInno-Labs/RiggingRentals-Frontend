@@ -1,5 +1,3 @@
-"use server";
-
 import { z } from "zod";
 import {
   availabilityInputSchema,
@@ -7,45 +5,20 @@ import {
   type AssetRow,
   type OrderDemandRow,
 } from "@/features/availability/compute-availability";
-import type { AssetStatus, OrderStatus } from "@/features/domain/types";
-import { rentalDb } from "@/lib/supabase/rental-db";
+import type { AssetStatus } from "@/features/domain/types";
+import { listAssets } from "@/features/ops/api/rental-api";
+import { listBookedLines, type BookedLineRow } from "@/features/ops/api/orders-api";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import type { AvailabilityResult } from "@/features/availability/compute-availability";
 
-const ORDERS_JOIN =
-  "quantity, catalog_id, order_id, orders!inner(id, status, start_at, end_at, off_rent_at)";
-
-function demandFromItem(row: unknown): (OrderDemandRow & { catalog_id: string }) | null {
-  const r = row as {
-    quantity: number;
-    catalog_id: string;
-    order_id: string;
-    orders:
-      | {
-          id: string;
-          status: OrderStatus;
-          start_at: string;
-          end_at: string;
-          off_rent_at: string | null;
-        }
-      | {
-          id: string;
-          status: OrderStatus;
-          start_at: string;
-          end_at: string;
-          off_rent_at: string | null;
-        }[]
-      | null;
-  };
-  const order = Array.isArray(r.orders) ? r.orders[0] : r.orders;
-  if (!order) return null;
+function demandFromLine(r: BookedLineRow): OrderDemandRow & { catalog_id: string } {
   return {
     catalog_id: r.catalog_id,
-    order_id: r.order_id,
-    status: order.status,
-    start_at: order.start_at,
-    end_at: order.end_at,
-    off_rent_at: order.off_rent_at,
+    order_id: r.order.id,
+    status: r.order.status,
+    start_at: r.order.start_at,
+    end_at: r.order.end_at,
+    off_rent_at: r.order.off_rent_at,
     quantity: r.quantity,
   };
 }
@@ -58,26 +31,13 @@ export async function checkAvailabilityAction(
     return fail("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid");
   }
 
-  const db = await rentalDb();
   const { catalogId, startAt, endAt, requestedQty, excludeOrderId } = parsed.data;
 
-  const { data: assets, error: assetError } = await db
-    .from("equipment_assets")
-    .select("id, status, certificate_expires_at")
-    .eq("catalog_id", catalogId);
-
-  if (assetError) return fail("DB_ERROR", assetError.message);
-
-  const { data: itemRows, error: itemError } = await db
-    .from("order_items")
-    .select(ORDERS_JOIN)
-    .eq("catalog_id", catalogId);
-
-  if (itemError) return fail("DB_ERROR", itemError.message);
-
-  const demands: OrderDemandRow[] = (itemRows ?? [])
-    .map(demandFromItem)
-    .filter((d): d is OrderDemandRow & { catalog_id: string } => d !== null);
+  const [allAssets, lines] = await Promise.all([listAssets(), listBookedLines()]);
+  const assets = allAssets.filter((a) => a.catalog_id === catalogId);
+  const demands: OrderDemandRow[] = lines
+    .filter((l) => l.catalog_id === catalogId)
+    .map(demandFromLine);
 
   const result = computeAvailability({
     catalogId,
@@ -85,12 +45,10 @@ export async function checkAvailabilityAction(
     endAt,
     requestedQty,
     excludeOrderId,
-    assets: (assets ?? []).map((a) => ({
-      id: String((a as { id: string }).id),
-      status: (a as { status: AssetStatus }).status,
-      certificate_expires_at: (
-        a as { certificate_expires_at?: string | null }
-      ).certificate_expires_at,
+    assets: assets.map((a) => ({
+      id: a.id,
+      status: a.status as AssetStatus,
+      certificate_expires_at: a.certificate_expires_at,
     })),
     demands,
   });
@@ -113,38 +71,22 @@ export async function checkWindowAvailabilityAction(
     return fail("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid");
   }
 
-  const db = await rentalDb();
-  const [{ data: assets, error: assetError }, { data: itemRows, error: itemError }] =
-    await Promise.all([
-      db
-        .from("equipment_assets")
-        .select("id, catalog_id, status, certificate_expires_at"),
-      db.from("order_items").select(ORDERS_JOIN),
-    ]);
-  if (assetError) return fail("DB_ERROR", assetError.message);
-  if (itemError) return fail("DB_ERROR", itemError.message);
+  const [assets, lines] = await Promise.all([listAssets(), listBookedLines()]);
 
   const assetsByCat = new Map<string, AssetRow[]>();
-  for (const row of assets ?? []) {
-    const a = row as {
-      id: string;
-      catalog_id: string;
-      status: AssetStatus;
-      certificate_expires_at?: string | null;
-    };
+  for (const a of assets) {
     const list = assetsByCat.get(a.catalog_id) ?? [];
     list.push({
       id: a.id,
-      status: a.status,
+      status: a.status as AssetStatus,
       certificate_expires_at: a.certificate_expires_at,
     });
     assetsByCat.set(a.catalog_id, list);
   }
 
   const demandsByCat = new Map<string, OrderDemandRow[]>();
-  for (const row of itemRows ?? []) {
-    const d = demandFromItem(row);
-    if (!d) continue;
+  for (const line of lines) {
+    const d = demandFromLine(line);
     const list = demandsByCat.get(d.catalog_id) ?? [];
     list.push(d);
     demandsByCat.set(d.catalog_id, list);

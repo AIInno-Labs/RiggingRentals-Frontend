@@ -98,7 +98,7 @@ export function OrderPipelineTable({
   }
 
   function openOrder(id: string) {
-    router.push(`/admin/orders/${id}`);
+    router.push(`/orders/${id}`);
   }
 
   return (
@@ -189,7 +189,7 @@ export function OrderPipelineTable({
               >
                 <TableCell className="font-medium">
                   <Link
-                    href={`/admin/orders/${row.id}`}
+                    href={`/orders/${row.id}`}
                     className="brand-link"
                     onClick={(e) => e.stopPropagation()}
                   >

@@ -12,14 +12,23 @@ import {
 import {
   AssetForm,
   CatalogForm,
+  type CatalogFormInitial,
 } from "@/features/catalog/components/catalog-forms";
+import { CategoryManager, type CategoryRow } from "@/features/catalog/components/category-manager";
+import {
+  deleteAssetAction,
+  deleteCatalogModelAction,
+  listCertificatesAction,
+  loadCatalogModelAction,
+} from "@/features/catalog/fleet-admin-actions";
+import { ConfirmDialog } from "@/features/super-admin/components/common/overlays";
 import {
   certValidity,
   certValidityLabel,
   type CertValidity,
 } from "@/features/catalog/cert-validity";
 import { formatDateAu } from "@/lib/format-date";
-import { createClient } from "@/lib/supabase/client";
+import { removeFileAction, uploadFileAction } from "@/features/ops/api/file-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -115,11 +124,14 @@ export function FleetConsole({
   catalog,
   assets,
   catalogOptions,
+  categoryRows = [],
 }: {
   manageFleet: boolean;
   catalog: FleetCatalogRow[];
   assets: FleetAssetRow[];
   catalogOptions: { id: string; label: string }[];
+  /** Backend equipment categories (Categories tab + model form). */
+  categoryRows?: CategoryRow[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -133,7 +145,7 @@ export function FleetConsole({
   const tabParam = searchParams.get("tab")?.trim() ?? "";
 
   const defaultTab =
-    tabParam === "models" || tabParam === "units"
+    tabParam === "models" || tabParam === "units" || (tabParam === "categories" && manageFleet)
       ? tabParam
       : statusFilter || certFilter || fileFilter
         ? "units"
@@ -144,6 +156,10 @@ export function FleetConsole({
   const [showAddModel, setShowAddModel] = useState(false);
   const [showAddUnit, setShowAddUnit] = useState(false);
   const [editing, setEditing] = useState<FleetAssetRow | null>(null);
+  const [editingModelId, setEditingModelId] = useState<string | null>(null);
+  const [deletingModel, setDeletingModel] = useState<FleetCatalogRow | null>(null);
+  const [deletingAsset, setDeletingAsset] = useState<FleetAssetRow | null>(null);
+  const [deletePending, startDelete] = useTransition();
 
   useEffect(() => {
     setTab(defaultTab);
@@ -177,8 +193,40 @@ export function FleetConsole({
     for (const c of catalog) {
       if (c.category) set.add(c.category);
     }
+    for (const c of categoryRows) set.add(c.name);
     return [...set].sort((a, b) => a.localeCompare(b));
-  }, [catalog]);
+  }, [catalog, categoryRows]);
+  const backendCategoryNames = useMemo(() => categoryRows.map((c) => c.name), [categoryRows]);
+
+  function confirmDeleteModel() {
+    if (!deletingModel) return;
+    const model = deletingModel;
+    startDelete(async () => {
+      const result = await deleteCatalogModelAction(model.id);
+      if (!result.success) {
+        toast.error(result.error.message);
+        return;
+      }
+      toast.success(`${model.sku} deleted`);
+      setDeletingModel(null);
+      router.refresh();
+    });
+  }
+
+  function confirmDeleteAsset() {
+    if (!deletingAsset) return;
+    const asset = deletingAsset;
+    startDelete(async () => {
+      const result = await deleteAssetAction(asset.id);
+      if (!result.success) {
+        toast.error(result.error.message);
+        return;
+      }
+      toast.success(`RRP ${asset.serial_number} deleted`);
+      setDeletingAsset(null);
+      router.refresh();
+    });
+  }
 
   const counts = useMemo(() => {
     let expired = 0;
@@ -344,6 +392,9 @@ export function FleetConsole({
           <TabsTrigger value="units">
             Units & certificates ({filteredAssets.length})
           </TabsTrigger>
+          {manageFleet ? (
+            <TabsTrigger value="categories">Categories ({categoryRows.length})</TabsTrigger>
+          ) : null}
         </TabsList>
 
         <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
@@ -460,7 +511,7 @@ export function FleetConsole({
               </Button>
               {showAddModel ? (
                 <div className="rounded-xl border border-border p-4">
-                  <CatalogForm />
+                  <CatalogForm categories={backendCategoryNames} />
                 </div>
               ) : null}
             </div>
@@ -479,6 +530,7 @@ export function FleetConsole({
                   <TableHead>Weekly</TableHead>
                   <TableHead>Monthly</TableHead>
                   <TableHead>Active</TableHead>
+                  {manageFleet ? <TableHead className="w-[1%]" /> : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -503,12 +555,24 @@ export function FleetConsole({
                         {row.is_active ? "Yes" : "No"}
                       </Badge>
                     </TableCell>
+                    {manageFleet ? (
+                      <TableCell>
+                        <div className="flex justify-end gap-1.5">
+                          <Button type="button" size="sm" variant="outline" onClick={() => setEditingModelId(row.id)}>
+                            Edit
+                          </Button>
+                          <Button type="button" size="sm" variant="outline" onClick={() => setDeletingModel(row)}>
+                            Delete
+                          </Button>
+                        </div>
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 ))}
                 {filteredModels.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={9}
+                      colSpan={manageFleet ? 10 : 9}
                       className="text-center text-muted-foreground"
                     >
                       No models match.
@@ -609,14 +673,32 @@ export function FleetConsole({
                         )}
                       </TableCell>
                       <TableCell>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setEditing(row)}
-                        >
-                          {manageFleet ? "Edit cert" : "View cert"}
-                        </Button>
+                        <div className="flex justify-end gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setEditing(row)}
+                          >
+                            {manageFleet ? "Edit cert" : "View cert"}
+                          </Button>
+                          {manageFleet ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={row.status === "on_hire" || row.status === "reserved"}
+                              title={
+                                row.status === "on_hire" || row.status === "reserved"
+                                  ? "A unit that is reserved or on hire can't be deleted"
+                                  : undefined
+                              }
+                              onClick={() => setDeletingAsset(row)}
+                            >
+                              Delete
+                            </Button>
+                          ) : null}
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
@@ -635,7 +717,60 @@ export function FleetConsole({
             </Table>
           </div>
         </TabsContent>
+
+        {manageFleet ? (
+          <TabsContent value="categories" className="mt-4">
+            <CategoryManager categories={categoryRows} />
+          </TabsContent>
+        ) : null}
       </Tabs>
+
+      {editingModelId ? (
+        <ModelEditDialog
+          key={editingModelId}
+          modelId={editingModelId}
+          categories={backendCategoryNames}
+          onClose={() => setEditingModelId(null)}
+          onSaved={() => {
+            setEditingModelId(null);
+            router.refresh();
+          }}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={deletingModel !== null}
+        onOpenChange={(open) => !open && setDeletingModel(null)}
+        title="Delete model?"
+        body={
+          <>
+            <strong>
+              {deletingModel?.sku} {deletingModel?.name}
+            </strong>{" "}
+            will be removed from the catalog. Models that still have units can&apos;t be deleted; turn them
+            inactive instead.
+          </>
+        }
+        confirmLabel="Delete"
+        destructive
+        pending={deletePending}
+        onConfirm={confirmDeleteModel}
+      />
+
+      <ConfirmDialog
+        open={deletingAsset !== null}
+        onOpenChange={(open) => !open && setDeletingAsset(null)}
+        title="Delete unit?"
+        body={
+          <>
+            <strong>RRP {deletingAsset?.serial_number}</strong> and its certificate history will be removed.
+          </>
+        }
+        confirmLabel="Delete"
+        destructive
+        pending={deletePending}
+        onConfirm={confirmDeleteAsset}
+      />
 
       {editing ? (
         <CertDialog
@@ -800,20 +935,19 @@ function CertDialog({
                       e.target.value = "";
                       if (!file) return;
                       start(async () => {
-                        const supabase = createClient();
                         const safe = file.name.replace(/[^\w.\-]+/g, "_");
-                        const path = `certificates/${asset.id}/${Date.now()}-${safe}`;
-                        const { error } = await supabase.storage
-                          .from("rental-certificates")
-                          .upload(path, file, { upsert: false });
-                        if (error) {
-                          toast.error(error.message);
+                        const form = new FormData();
+                        form.set("file", file);
+                        form.set("folder", "certificates");
+                        form.set("path", `certificates/${asset.id}/${Date.now()}-${safe}`);
+                        const uploaded = await uploadFileAction(form);
+                        if (!uploaded.success) {
+                          toast.error(uploaded.error.message);
                           return;
                         }
+                        const path = uploaded.data.path;
                         if (filePath && filePath !== path) {
-                          await supabase.storage
-                            .from("rental-certificates")
-                            .remove([filePath]);
+                          await removeFileAction(filePath);
                         }
                         const result = await updateAssetCertAction({
                           id: asset.id,
@@ -866,6 +1000,8 @@ function CertDialog({
           </div>
         </div>
 
+        <CertificateHistory assetId={asset.id} />
+
         <DialogFooter>
           <Button
             type="button"
@@ -903,5 +1039,108 @@ function CertDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Edit a model with fresh data from GET /inventory-models/{id}. */
+function ModelEditDialog({
+  modelId,
+  categories,
+  onClose,
+  onSaved,
+}: {
+  modelId: string;
+  categories: string[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [initial, setInitial] = useState<CatalogFormInitial | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadCatalogModelAction(modelId).then((result) => {
+      if (cancelled) return;
+      if (result.success) setInitial(result.data);
+      else setError(result.error.message);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [modelId]);
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{initial ? `Edit ${initial.sku}` : "Edit model"}</DialogTitle>
+          <DialogDescription>Rates and details for this catalog model.</DialogDescription>
+        </DialogHeader>
+        {error ? (
+          <p className="text-sm text-destructive">{error}</p>
+        ) : initial ? (
+          <CatalogForm categories={categories} initial={initial} onSaved={onSaved} />
+        ) : (
+          <p className="text-sm text-muted-foreground">Loading…</p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type CertificateHistoryRow = {
+  id: string;
+  number: string;
+  type: string;
+  issuedOn: string | null;
+  expiresOn: string | null;
+  issuedBy: string;
+  current: boolean;
+};
+
+/** All certificates on file for a unit (GET /instruments/{id}/certificates). */
+function CertificateHistory({ assetId }: { assetId: string }) {
+  const [rows, setRows] = useState<CertificateHistoryRow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    listCertificatesAction(assetId).then((result) => {
+      if (cancelled) return;
+      if (result.success) setRows(result.data);
+      else setError(result.error.message);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [assetId]);
+
+  return (
+    <div className="grid gap-1.5 border-t border-border pt-3">
+      <p className="text-sm font-semibold">Certificate history</p>
+      {error ? (
+        <p className="text-xs text-destructive">{error}</p>
+      ) : rows === null ? (
+        <p className="text-xs text-muted-foreground">Loading…</p>
+      ) : rows.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No certificates on file yet.</p>
+      ) : (
+        <ul className="grid max-h-40 gap-1 overflow-y-auto text-xs">
+          {rows.map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center gap-x-2 rounded-md border border-border px-2 py-1">
+              <span className="font-mono">{c.number || "—"}</span>
+              <span className="text-muted-foreground">{c.type || "—"}</span>
+              <span>expires {c.expiresOn ? formatDateAu(c.expiresOn) : "—"}</span>
+              {c.issuedBy ? <span className="text-muted-foreground">by {c.issuedBy}</span> : null}
+              {c.current ? (
+                <Badge variant="secondary" className="ml-auto">
+                  Current
+                </Badge>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

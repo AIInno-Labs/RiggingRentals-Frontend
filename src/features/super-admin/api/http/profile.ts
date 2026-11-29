@@ -1,4 +1,3 @@
-import "server-only";
 import type { SuperAdminApi } from "@/features/super-admin/api/contract";
 import { loadCurrentUser } from "@/features/super-admin/api/http/loaders";
 import { notAvailable } from "@/features/super-admin/api/http/not-available";

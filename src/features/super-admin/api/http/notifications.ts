@@ -1,4 +1,3 @@
-import "server-only";
 import type { SuperAdminApi } from "@/features/super-admin/api/contract";
 import { request } from "@/features/super-admin/api/http/client";
 import { effectiveValue, loadOwnParameters, loadPlatformParameters } from "@/features/super-admin/api/http/loaders";

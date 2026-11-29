@@ -64,6 +64,8 @@ export interface SuperAdminApi {
   updatePrivilege(code: string, input: UpdatePrivilegeInput): Promise<void>;
   /** PATCH /platform/privileges/{code}/status  { active } */
   setPrivilegeActive(code: string, active: boolean): Promise<void>;
+  /** DELETE /privileges/{id}: MENU/FIELD only, and only while no role uses it. */
+  deletePrivilege(code: string): Promise<void>;
 
   /** GET /platform/parameters?organizationId= */
   getParameters(scope?: ParameterScope): Promise<ParameterGroupView[]>;
@@ -71,6 +73,8 @@ export interface SuperAdminApi {
   updateParameter(key: string, rawValue: string, scope?: ParameterScope): Promise<void>;
   /** DELETE /platform/parameters/{key}?organizationId=  (organization only) */
   resetParameter(key: string, organizationId: string): Promise<void>;
+  /** PUT /admin/parameters { orgEditable } (platform row): lets Org Admins change this parameter. */
+  setParameterOrgEditable(key: string, editable: boolean): Promise<void>;
   /** POST /platform/parameters/{group}/test?organizationId= */
   testParameterGroup(group: ParameterGroupId, scope?: ParameterScope): Promise<ConnectionTestResult>;
 

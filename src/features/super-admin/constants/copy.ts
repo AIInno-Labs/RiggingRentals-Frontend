@@ -251,7 +251,9 @@ export const COPY = {
       value: "Value",
       comesFrom: "Comes from",
       overriddenBy: "Organizations with own value",
+      orgEditable: "Org can change",
     },
+    orgEditableHint: "When on, each organization's admin can set their own value under Organization → Parameters.",
     pickWhat: "parameters",
     form: {
       platformSubtitle: "Platform value",
@@ -271,6 +273,8 @@ export const COPY = {
       savedPlatform: (label: string) => `${label} saved for the platform`,
       savedOrganization: (label: string, org: string) => `${label} saved for ${org}`,
       reset: (label: string, org: string) => `${org} now uses the platform ${label}`,
+      orgEditableOn: (label: string) => `Organizations can now change ${label}`,
+      orgEditableOff: (label: string) => `Only you can change ${label} now`,
     },
   },
 

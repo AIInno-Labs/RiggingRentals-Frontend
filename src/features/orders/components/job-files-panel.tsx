@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { uploadFileAction } from "@/features/ops/api/file-actions";
 import { saveAttachmentAction } from "@/features/workshop/actions";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -55,15 +55,16 @@ export function JobFilesPanel({
 
   function upload(kind: (typeof FILE_KINDS)[number]["kind"], file: File) {
     start(async () => {
-      const supabase = createClient();
-      const path = `${orderId}/${kind}/${Date.now()}-${file.name}`;
-      const { error } = await supabase.storage
-        .from("rental-evidence")
-        .upload(path, file, { upsert: false });
-      if (error) {
-        toast.error(error.message);
+      const form = new FormData();
+      form.set("file", file);
+      form.set("folder", "evidence");
+      form.set("path", `${orderId}/${kind}/${Date.now()}-${file.name}`);
+      const uploaded = await uploadFileAction(form);
+      if (!uploaded.success) {
+        toast.error(uploaded.error.message);
         return;
       }
+      const path = uploaded.data.path;
       const result = await saveAttachmentAction({
         order_id: orderId,
         kind,

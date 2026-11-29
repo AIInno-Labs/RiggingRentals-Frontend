@@ -1,3 +1,6 @@
+"use client";
+
+import { clientPage } from "@/lib/data/client-page";
 import { superAdminApi } from "@/features/super-admin/api";
 import { Panel, EmptyState, PageHeader } from "@/features/super-admin/components/common/layout-parts";
 import { ScopeBar } from "@/features/super-admin/components/common/scope-bar";
@@ -7,7 +10,7 @@ import { parseScope } from "@/features/super-admin/lib/search-params";
 
 const T = COPY.parameters;
 
-export default async function ParametersPage({ searchParams }: PageProps<"/super-admin/parameters">) {
+async function ParametersPage({ searchParams }: PageProps<"/super-admin/parameters">) {
   const sp = await searchParams;
   const options = await superAdminApi.listOrganizationOptions();
   const scope = parseScope(sp, options.map((o) => o.id));
@@ -43,3 +46,6 @@ export default async function ParametersPage({ searchParams }: PageProps<"/super
     </>
   );
 }
+
+/** Loads in the browser: every backend call goes straight from the browser to the API. */
+export default clientPage(ParametersPage);

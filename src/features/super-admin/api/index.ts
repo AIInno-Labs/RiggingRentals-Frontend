@@ -1,4 +1,3 @@
-import "server-only";
 import type { SuperAdminApi } from "@/features/super-admin/api/contract";
 import { dashboardApi } from "@/features/super-admin/api/http/dashboard";
 import { notificationsApi } from "@/features/super-admin/api/http/notifications";
@@ -9,14 +8,14 @@ import { profileApi } from "@/features/super-admin/api/http/profile";
 import { mockNotificationsApi } from "@/features/super-admin/api/mock/notifications";
 
 /**
- * The only way pages and Server Actions reach Super Admin data.
+ * The only way Super Admin pages and actions reach their data.
  *
- * Real methods call the Rigg Rental Spring Boot API (RIGG_RENTAL_API_URL)
+ * Real methods call the Rigg Rental Spring Boot API (NEXT_PUBLIC_RIGG_RENTAL_API_URL)
  * as the signed-in Super Admin. Notification emails have no backend yet and
  * come from mock/ — the real modules are spread after it, so a real method
  * always wins. Search for `TODO(backend)` to see what's still pending.
  *
- * Server-side only: never import this from a Client Component.
+ * Runs in the browser: every call goes straight to the backend.
  */
 export const superAdminApi: SuperAdminApi = {
   ...mockNotificationsApi, // TODO(backend): Notifications domain

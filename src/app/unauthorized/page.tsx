@@ -7,11 +7,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { getCurrentProfile } from "@/features/rbac/get-current-profile";
+import { getServerProfile } from "@/features/rbac/server-profile";
 import { homePathForRole } from "@/features/rbac/route-access";
 
 export default async function UnauthorizedPage() {
-  const profile = await getCurrentProfile();
+  const profile = await getServerProfile();
   const home = profile ? homePathForRole(profile.role) : "/login";
 
   return (

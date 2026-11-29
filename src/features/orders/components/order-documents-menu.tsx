@@ -34,7 +34,7 @@ export function OrderDocumentsMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-[12rem]">
         <DropdownMenuItem asChild>
-          <Link href={`/admin/orders/${orderId}/documents/quote`}>
+          <Link href={`/orders/${orderId}/documents/quote`}>
             Quotation
           </Link>
         </DropdownMenuItem>
@@ -59,7 +59,7 @@ export function OrderDocumentsMenu({
           {pending ? "Emailing…" : "Email quotation"}
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link href={`/admin/orders/${orderId}/documents/hire-agreement`}>
+          <Link href={`/orders/${orderId}/documents/hire-agreement`}>
             Hire agreement
           </Link>
         </DropdownMenuItem>

@@ -28,32 +28,32 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
           id: "sales",
           label: "Sales",
           title: "Quotes, enquiries, and clients",
-          home: "/admin",
+          home: "/",
           match: [
-            "/admin",
-            "/admin/leads",
-            "/admin/pipeline",
-            "/admin/orders",
-            "/admin/availability",
-            "/admin/clients",
-            "/admin/catalog",
+            "/",
+            "/leads",
+            "/pipeline",
+            "/orders",
+            "/availability",
+            "/clients",
+            "/catalog",
           ],
           minors: [
-            { href: "/admin", label: "Home", title: "Today’s work" },
+            { href: "/", label: "Home", title: "Today’s work" },
             {
-              href: "/admin/leads",
+              href: "/leads",
               label: "Enquiries",
               title: "Log phone/email enquiries",
             },
-            { href: "/admin/pipeline", label: "Orders", title: "Quotes and hires" },
+            { href: "/pipeline", label: "Orders", title: "Quotes and hires" },
             {
-              href: "/admin/pipeline?status=draft",
+              href: "/pipeline?status=draft",
               label: "Quotes",
               title: "Outstanding quotes",
             },
-            { href: "/admin/clients", label: "Customers", title: "Accounts" },
+            { href: "/clients", label: "Customers", title: "Accounts" },
             {
-              href: "/admin/availability",
+              href: "/availability",
               label: "Fleet",
               title: "Yard availability & rates",
             },
@@ -93,46 +93,46 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
           id: "sales",
           label: "Sales",
           title: "Enquiries, quotes, clients",
-          home: "/admin/pipeline",
+          home: "/pipeline",
           match: [
-            "/admin/leads",
-            "/admin/pipeline",
-            "/admin/orders",
-            "/admin/clients",
+            "/leads",
+            "/pipeline",
+            "/orders",
+            "/clients",
           ],
           minors: [
             {
-              href: "/admin/leads",
+              href: "/leads",
               label: "Enquiries",
               title: "Log phone/email enquiries",
             },
-            { href: "/admin/pipeline", label: "Orders", title: "Quotes and hires" },
+            { href: "/pipeline", label: "Orders", title: "Quotes and hires" },
             {
-              href: "/admin/pipeline?status=draft",
+              href: "/pipeline?status=draft",
               label: "Quotes",
               title: "Outstanding quotes",
             },
-            { href: "/admin/clients", label: "Customers", title: "Accounts" },
+            { href: "/clients", label: "Customers", title: "Accounts" },
           ],
         },
         {
           id: "yard",
           label: "Yard",
           title: "Availability, logistics, catalog",
-          home: "/admin/availability",
-          match: ["/admin/availability", "/admin/logistics", "/admin/catalog"],
+          home: "/availability",
+          match: ["/availability", "/logistics", "/catalog"],
           minors: [
             {
-              href: "/admin/availability",
+              href: "/availability",
               label: "Availability",
               title: "Hire-window grid",
             },
             {
-              href: "/admin/logistics",
+              href: "/logistics",
               label: "Logistics",
               title: "Deliveries & pickups",
             },
-            { href: "/admin/catalog", label: "Catalog", title: "Fleet & rates" },
+            { href: "/catalog", label: "Catalog", title: "Fleet & rates" },
           ],
         },
         {
@@ -140,12 +140,12 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
           label: "Workshop",
           title: "Jobs, repairs, maintenance",
           home: "/workshop",
-          match: ["/workshop", "/admin/maintenance"],
+          match: ["/workshop", "/maintenance"],
           minors: [
             { href: "/workshop", label: "Jobs", title: "Dispatch & returns" },
             { href: "/workshop/repairs", label: "Repairs", title: "Repair bay" },
             {
-              href: "/admin/maintenance",
+              href: "/maintenance",
               label: "Maintenance",
               title: "Work orders",
             },
@@ -161,11 +161,27 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
             { href: "/billing", label: "Invoices", title: "Invoice queue" },
           ],
         },
+        {
+          id: "organization",
+          label: "Organization",
+          title: "Users, roles, settings",
+          home: "/users",
+          match: ["/users"],
+          minors: [
+            { href: "/users", label: "Users", title: "Staff logins" },
+            { href: "/roles", label: "Roles", title: "Roles & permissions" },
+            {
+              href: "/parameters",
+              label: "Parameters",
+              title: "Organization settings",
+            },
+          ],
+        },
       ];
   }
 }
 
-/** Resolve which major owns the current path. Bare `/admin` is Ops Home (no major). */
+/** Resolve which major owns the current path. Bare `/` is Ops Home (no major). */
 export function activeMajorForPath(
   modules: MajorModule[],
   pathname: string,
@@ -174,7 +190,7 @@ export function activeMajorForPath(
   if (modules.length === 1) return modules[0]!;
 
   // Ops command center is outside Sales / Yard / Workshop / Finance
-  if (pathname === "/admin") return null;
+  if (pathname === "/") return null;
 
   let best: MajorModule | null = null;
   let bestScore = -1;
@@ -220,7 +236,7 @@ export function findHrefForQuery(role: AppRole, raw: string): string {
   const enc = encodeURIComponent(q);
   if (role === "finance") return q ? `/billing?q=${enc}` : "/billing";
   if (role === "workshop") return q ? `/workshop?q=${enc}` : "/workshop";
-  return q ? `/admin/pipeline?q=${enc}` : "/admin/pipeline";
+  return q ? `/pipeline?q=${enc}` : "/pipeline";
 }
 
 export function navItemActive(
@@ -237,21 +253,21 @@ export function navItemActive(
   const hrefParams = new URLSearchParams(hrefQuery);
   const hrefStatus = hrefParams.get("status");
 
-  if (hrefPath === "/admin/pipeline" && hrefStatus === "draft") {
-    return pathname.startsWith("/admin/pipeline") && status === "draft";
+  if (hrefPath === "/pipeline" && hrefStatus === "draft") {
+    return pathname.startsWith("/pipeline") && status === "draft";
   }
 
-  if (href === "/admin" || href === "/workshop" || href === "/billing") {
+  if (href === "/" || href === "/workshop" || href === "/billing") {
     return pathname === href;
   }
-  if (href === "/admin/availability") {
+  if (href === "/availability") {
     return (
-      pathname.startsWith("/admin/availability") ||
-      (role === "sales" && pathname.startsWith("/admin/catalog"))
+      pathname.startsWith("/availability") ||
+      (role === "sales" && pathname.startsWith("/catalog"))
     );
   }
-  if (href === "/admin/pipeline") {
-    if (!pathname.startsWith("/admin/pipeline")) return false;
+  if (href === "/pipeline") {
+    if (!pathname.startsWith("/pipeline")) return false;
     return status !== "draft";
   }
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -271,19 +287,19 @@ export function portalTitleForRole(role: AppRole): string {
 }
 
 export const LIFECYCLE_STEPS = [
-  { key: "quote", label: "1. Quote + PO", owner: "Sales", href: "/admin/pipeline" },
+  { key: "quote", label: "1. Quote + PO", owner: "Sales", href: "/pipeline" },
   {
     key: "confirm",
     label: "2. Confirm → workshop",
     owner: "Sales",
-    href: "/admin/pipeline?status=confirmed",
+    href: "/pipeline?status=confirmed",
   },
   { key: "dispatch", label: "3. Pack + Dispatch", owner: "Workshop", href: "/workshop" },
   {
     key: "offrent",
     label: "4. Off-hire",
     owner: "Sales",
-    href: "/admin/pipeline?status=off_rent_pending",
+    href: "/pipeline?status=off_rent_pending",
   },
   { key: "return", label: "5. Return QC", owner: "Workshop", href: "/workshop?tab=returns" },
   { key: "invoice", label: "6. Invoice", owner: "Finance", href: "/billing" },

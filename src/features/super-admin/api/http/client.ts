@@ -1,13 +1,15 @@
-import "server-only";
 import { ApiError, type ApiErrorCode } from "@/features/super-admin/api/contract";
-import { getSessionToken } from "@/features/super-admin/auth/session";
+import { clearSession, getToken } from "@/lib/api/browser-session";
+import { SIGN_OUT_HREF } from "@/features/super-admin/constants/routes";
 
 /**
  * The one place that talks HTTP to the Rigg Rental Spring Boot API.
  *
- * Every call is made as the signed-in Super Admin: the JWT comes from the
- * session cookie set by the login page (see features/auth/actions.ts). To
- * wire a new endpoint, call `request()` from the matching http/ module.
+ * Calls go straight from the browser to the backend (they show in DevTools'
+ * Network tab). The JWT comes from the session cookie the login page sets
+ * (see lib/api/browser-session.ts). The backend's CORS settings must allow
+ * this app's origin (CORS_ALLOWED_ORIGINS). To wire a new endpoint, call
+ * `request()` from the matching API module.
  */
 
 type Query = Record<string, string | number | undefined | null>;
@@ -20,9 +22,27 @@ export type RequestOptions = {
 };
 
 export function apiUrl(): string {
-  const url = process.env.RIGG_RENTAL_API_URL?.replace(/\/$/, "");
-  if (!url) throw new ApiError("UNAVAILABLE", "RIGG_RENTAL_API_URL is not set.", 503);
+  const url = process.env.NEXT_PUBLIC_RIGG_RENTAL_API_URL?.replace(/\/$/, "");
+  if (!url) throw new ApiError("UNAVAILABLE", "NEXT_PUBLIC_RIGG_RENTAL_API_URL is not set.", 503);
   return url;
+}
+
+function assertBrowser() {
+  if (typeof window === "undefined") {
+    throw new Error("Backend calls run in the browser only (load data in a client page or component).");
+  }
+}
+
+/**
+ * Session missing or no longer accepted by the backend: clear it and go to the
+ * login page. Goes through the sign-out route so cookies the browser can't
+ * touch (e.g. an older httpOnly session cookie) are cleared too.
+ */
+function signOutAndRedirect() {
+  clearSession();
+  if (!window.location.pathname.startsWith("/login")) {
+    window.location.assign(new URL(SIGN_OUT_HREF, window.location.origin).toString());
+  }
 }
 
 const STATUS_CODES: Record<number, ApiErrorCode> = {
@@ -39,9 +59,36 @@ type BackendErrorBody = { error?: string; validationErrors?: string[] } | null;
 
 export const SESSION_EXPIRED_MESSAGE = "Your session has expired. Please sign in again.";
 
+/**
+ * Identical GETs within a short window share one request (a page and its
+ * sidebar often need the same list at once). Any write clears it, so reads
+ * after a save are always fresh.
+ */
+const GET_SHARE_MS = 2_000;
+const recentGets = new Map<string, { at: number; promise: Promise<unknown> }>();
+
 export async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
-  const token = options.token ?? (await getSessionToken());
-  if (!token) throw new ApiError("UNAUTHENTICATED", SESSION_EXPIRED_MESSAGE, 401);
+  if (method !== "GET") {
+    recentGets.clear();
+    return send<T>(method, path, options);
+  }
+  if (options.token) return send<T>(method, path, options);
+  const key = `${path}?${JSON.stringify(options.query ?? {})}`;
+  const hit = recentGets.get(key);
+  if (hit && Date.now() - hit.at < GET_SHARE_MS) return hit.promise as Promise<T>;
+  const promise = send<T>(method, path, options);
+  recentGets.set(key, { at: Date.now(), promise });
+  promise.catch(() => recentGets.delete(key));
+  return promise;
+}
+
+async function send<T>(method: string, path: string, options: RequestOptions): Promise<T> {
+  assertBrowser();
+  const token = options.token ?? getToken();
+  if (!token) {
+    signOutAndRedirect();
+    throw new ApiError("UNAUTHENTICATED", SESSION_EXPIRED_MESSAGE, 401);
+  }
 
   const url = new URL(`${apiUrl()}${path}`);
   Object.entries(options.query ?? {}).forEach(([k, v]) => {
@@ -65,6 +112,7 @@ export async function request<T>(method: string, path: string, options: RequestO
   }
 
   if (!res.ok) {
+    if (res.status === 401 && !options.token) signOutAndRedirect();
     const payload = (await res.json().catch(() => null)) as BackendErrorBody;
     const code = STATUS_CODES[res.status] ?? "UNKNOWN";
     const message =
@@ -80,7 +128,7 @@ export async function request<T>(method: string, path: string, options: RequestO
 
 /**
  * POST /auth/authenticate. Returns null for wrong credentials, so the login
- * page can fall back to the staff (Supabase) sign-in.
+ * page can show "Incorrect email or password".
  */
 export async function authenticate(email: string, password: string): Promise<{ token: string; expiresIn: number } | null> {
   let res: Response;

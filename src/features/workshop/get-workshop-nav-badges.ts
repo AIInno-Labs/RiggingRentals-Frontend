@@ -1,4 +1,5 @@
-import { rentalDb } from "@/lib/supabase/rental-db";
+import { listOrders, WORKSHOP_ORDER_STATUSES } from "@/features/ops/api/orders-api";
+import { listWorkOrders } from "@/features/ops/api/maintenance-api";
 
 export type WorkshopNavBadges = {
   "/workshop": number;
@@ -7,22 +8,12 @@ export type WorkshopNavBadges = {
 
 /** Open workshop workload for sidebar badges (Jobs + Repairs). */
 export async function getWorkshopNavBadges(): Promise<WorkshopNavBadges> {
-  const db = await rentalDb();
-  const [{ count: jobs }, { count: repairs }] = await Promise.all([
-    db
-      .from("orders")
-      .select("id", { count: "exact", head: true })
-      .in("status", ["confirmed", "pre_pick", "dispatched", "off_rent_pending"]),
-    db
-      .from("maintenance_work_orders")
-      .select("id", { count: "exact", head: true })
-      .eq("work_type", "repair")
-      .neq("status", "completed")
-      .neq("status", "cancelled"),
-  ]);
-
+  const [orders, workOrders] = await Promise.all([listOrders(), listWorkOrders()]);
+  const floor = new Set<string>(WORKSHOP_ORDER_STATUSES);
   return {
-    "/workshop": jobs ?? 0,
-    "/workshop/repairs": repairs ?? 0,
+    "/workshop": orders.filter((o) => floor.has(o.status)).length,
+    "/workshop/repairs": workOrders.filter(
+      (w) => w.work_type === "repair" && w.status !== "completed" && w.status !== "cancelled",
+    ).length,
   };
 }

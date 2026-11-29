@@ -1,8 +1,10 @@
-import { notFound } from "next/navigation";
+"use client";
+
+import { clientPage, pageNotFound } from "@/lib/data/client-page";
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand-logo";
-import { rentalDb } from "@/lib/supabase/rental-db";
-import { unwrapOne } from "@/lib/supabase/relations";
+import { unwrapOne } from "@/lib/values";
+import { getOrderDetail } from "@/features/ops/api/orders-api";
 import {
   COMPANY,
   formatAuDate,
@@ -16,26 +18,15 @@ function docketNumberFromOrder(orderNumber: string): string {
   return `PD${digits || "000000"}`;
 }
 
-export default async function DeliveryDocketPage({
+async function DeliveryDocketPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const db = await rentalDb();
-  const { data: order } = await db
-    .from("orders")
-    .select("*, clients(company_name, contact_name, phone, billing_address)")
-    .eq("id", id)
-    .maybeSingle();
-  if (!order) notFound();
-
-  const { data: items } = await db
-    .from("order_items")
-    .select(
-      "id, quantity, line_notes, category, equipment_catalog(sku, name, dimensions, category)",
-    )
-    .eq("order_id", id);
+  const detail = await getOrderDetail(id);
+  if (!detail) pageNotFound();
+  const { order, items } = detail;
 
   const o = order as {
     order_number: string;
@@ -270,3 +261,6 @@ export default async function DeliveryDocketPage({
     </div>
   );
 }
+
+/** Loads in the browser: every backend call goes straight from the browser to the API. */
+export default clientPage(DeliveryDocketPage);

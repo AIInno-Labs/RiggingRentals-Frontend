@@ -1,3 +1,6 @@
+"use client";
+
+import { clientPage } from "@/lib/data/client-page";
 import { superAdminApi } from "@/features/super-admin/api";
 import { EmptyState, PageHeader, Panel } from "@/features/super-admin/components/common/layout-parts";
 import { ScopeBar } from "@/features/super-admin/components/common/scope-bar";
@@ -7,7 +10,7 @@ import { parseScope } from "@/features/super-admin/lib/search-params";
 
 const T = COPY.notifications;
 
-export default async function NotificationsPage({ searchParams }: PageProps<"/super-admin/notifications">) {
+async function NotificationsPage({ searchParams }: PageProps<"/super-admin/notifications">) {
   const sp = await searchParams;
   const options = await superAdminApi.listOrganizationOptions();
   const scope = parseScope(sp, options.map((o) => o.id));
@@ -37,3 +40,6 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/su
     </>
   );
 }
+
+/** Loads in the browser: every backend call goes straight from the browser to the API. */
+export default clientPage(NotificationsPage);
