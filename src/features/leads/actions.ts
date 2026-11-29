@@ -14,6 +14,7 @@ import { usesRentalApi } from "@/features/ops/api/session";
 import {
   convertInquiry,
   createInquiry,
+  createQuote,
   updateInquiryStatus,
 } from "@/features/ops/api/rental-api";
 
@@ -199,6 +200,38 @@ export async function convertLeadToClientAction(
   revalidatePath("/admin/clients");
   revalidatePath("/admin/pipeline");
   return ok({ client_id: (client as { id: string }).id });
+}
+
+/**
+ * Converts the lead to a client (if needed) and, when the org is on the
+ * Rigg Rental API, also opens a backend Quote header for it and marks the
+ * inquiry "quoted". Supabase-only orgs have no separate Quote entity, so
+ * this just delegates to the existing client conversion there.
+ */
+export async function convertLeadToQuoteAction(
+  leadId: string,
+): Promise<ActionResult<{ client_id: string; quote_id?: string; quote_no?: string }>> {
+  const converted = await convertLeadToClientAction(leadId);
+  if (!converted.success) return converted;
+  if (!(await usesRentalApi())) return ok({ client_id: converted.data.client_id });
+
+  try {
+    const quote = await createQuote({
+      inquiry_id: leadId,
+      customer_id: converted.data.client_id,
+    });
+    await updateInquiryStatus(leadId, "quoted");
+    revalidatePath("/admin/leads");
+    revalidatePath("/admin/pipeline");
+    return ok({
+      client_id: converted.data.client_id,
+      quote_id: quote.id,
+      quote_no: quote.quote_no,
+    });
+  } catch (error) {
+    if (error instanceof ApiError) return fail(error.code, error.message);
+    return fail("DB_ERROR", "Could not open a quote for this enquiry");
+  }
 }
 
 const commSchema = z.object({
