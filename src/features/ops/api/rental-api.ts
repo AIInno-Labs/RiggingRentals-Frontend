@@ -75,6 +75,28 @@ type BackendQuote = {
   status: string | null;
 };
 
+type BackendPeriodAvailability = {
+  periodStart: string;
+  periodEnd: string;
+  physical: number;
+  free: number;
+};
+
+type BackendModelAvailability = {
+  modelId: string;
+  sku: string;
+  name: string;
+  periods: BackendPeriodAvailability[];
+};
+
+export type ApiAvailabilityRow = {
+  catalog_id: string;
+  sku: string;
+  name: string;
+  /** Keyed by day (YYYY-MM-DD). */
+  byDay: Record<string, { free: number; physical: number }>;
+};
+
 export type ApiCatalogRow = {
   id: string;
   sku: string;
@@ -175,6 +197,21 @@ export async function listCatalog(): Promise<ApiCatalogRow[]> {
       is_active: model.active !== false,
     }))
     .sort((a, b) => Number(b.is_active) - Number(a.is_active) || a.sku.localeCompare(b.sku));
+}
+
+/** Real, date-specific free/physical unit counts per model, from actual instrument bookings. */
+export async function listModelAvailability(from: string, to: string): Promise<ApiAvailabilityRow[]> {
+  const models = await request<BackendModelAvailability[]>("GET", "/instruments/availability", {
+    query: { from, to, granularity: "day" },
+  });
+  return models.map((model) => ({
+    catalog_id: model.modelId,
+    sku: model.sku,
+    name: model.name,
+    byDay: Object.fromEntries(
+      model.periods.map((p) => [p.periodStart, { free: p.free, physical: p.physical }]),
+    ),
+  }));
 }
 
 export async function listAssets(): Promise<ApiAssetRow[]> {

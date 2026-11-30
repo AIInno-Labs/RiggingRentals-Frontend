@@ -1,7 +1,7 @@
 "use client";
 
 import { clientPage } from "@/lib/data/client-page";
-import { listAssets, listCatalog } from "@/features/ops/api/rental-api";
+import { listAssets, listCatalog, listModelAvailability } from "@/features/ops/api/rental-api";
 import { listBookedLines } from "@/features/ops/api/orders-api";
 import { listOpenWorkOrders } from "@/features/ops/api/maintenance-api";
 import { AvailabilityGrid } from "@/features/availability/components/availability-grid";
@@ -73,13 +73,15 @@ async function AvailabilityPage({
   const sp = await searchParams;
   const view = sp.view === "rates" ? "rates" : "yard";
   const { days, from, to } = resolveWindow(sp.from, sp.to);
-  const [models, assets, items, wos] = await Promise.all([
+  const [models, assets, items, wos, availability] = await Promise.all([
     listCatalog(),
     listAssets(),
     listBookedLines(),
     listOpenWorkOrders(),
+    listModelAvailability(from, to),
   ]);
   const catalog = models.filter((row) => row.is_active);
+  const availabilityByModel = new Map(availability.map((a) => [a.catalog_id, a.byDay]));
 
   const active = new Set<string>(ACTIVE_ORDER_STATUSES);
 
@@ -169,29 +171,14 @@ async function AvailabilityPage({
       (a) => (a as { catalog_id: string }).catalog_id === cat.id,
     );
 
+    const byDay = availabilityByModel.get(cat.id);
     const cells = days.map((dk) => {
-      const dayStart = new Date(`${dk}T00:00:00`);
-      const dayEnd = new Date(`${dk}T23:59:59.999`);
-      const unavailable = physical.filter((a) => {
-        const row = a as {
-          status: string;
-          certificate_expires_at?: string | null;
-        };
-        if (
-          ["maintenance", "in_inspection", "retired"].includes(row.status)
-        ) {
-          return true;
-        }
-        return certBlocksHire(row.certificate_expires_at, dayStart);
-      }).length;
-      const demand = (bookingsByCatalog.get(cat.id) ?? []).reduce((sum, b) => {
-        const oStart = new Date(b.start_at);
-        const oEnd = new Date(b.end_at);
-        if (oStart <= dayEnd && dayStart <= oEnd) return sum + b.quantity;
-        return sum;
-      }, 0);
-      const free = Math.max(0, physical.length - unavailable - demand);
-      return { day: dk, free, physical: physical.length };
+      const day = byDay?.[dk];
+      return {
+        day: dk,
+        free: day?.free ?? physical.length,
+        physical: day?.physical ?? physical.length,
+      };
     });
 
     const family = (cat.category?.trim() || cat.sku.split(/[-_0-9]/)[0] || "Other");
