@@ -3,6 +3,7 @@ import { ORDER_STATUSES } from "@/features/domain/types";
 
 export const orderItemInputSchema = z
   .object({
+    id: z.string().guid().optional(),
     category: z.string().min(1, "Select a category"),
     /** Empty string allowed on draft quotes (category-only). */
     catalog_id: z.union([z.literal(""), z.string().guid("Invalid equipment")]),
