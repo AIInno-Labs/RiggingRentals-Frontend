@@ -541,7 +541,12 @@ export function LeadBoard({ leads }: { leads: LeadRow[] }) {
                             ? `Quote ${r.data.quote_no} opened — building order`
                             : "Client ready — opening new quote",
                         );
-                        router.push(`/orders/new?client=${r.data.client_id}`);
+                        const quote = r.data.quote_id
+                          ? `&quote=${encodeURIComponent(r.data.quote_id)}`
+                          : "";
+                        router.push(
+                          `/orders/new?client=${encodeURIComponent(r.data.client_id)}${quote}`,
+                        );
                       }
                     })
                   }

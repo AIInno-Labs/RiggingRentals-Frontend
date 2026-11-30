@@ -1,21 +1,28 @@
 "use client";
 
 import { clientPage } from "@/lib/data/client-page";
+import { toDateInputValue } from "@/lib/format-date";
 import { asNumber } from "@/lib/values";
 import { listAssets, listCatalog, listClients } from "@/features/ops/api/rental-api";
-import { OrderBuilderForm } from "@/features/orders/components/order-builder-form";
+import { getOrderDetail } from "@/features/ops/api/orders-api";
+import {
+  OrderBuilderForm,
+  type OrderBuilderInitial,
+} from "@/features/orders/components/order-builder-form";
 import { isNoiseClient } from "@/features/catalog/is-noise-client";
 
 async function NewOrderPage({
   searchParams,
 }: {
-  searchParams: Promise<{ client?: string }>;
+  searchParams: Promise<{ client?: string; quote?: string }>;
 }) {
   const sp = await searchParams;
-  const [clients, models, assets] = await Promise.all([
+  const quoteId = sp.quote?.trim() ?? "";
+  const [clients, models, assets, existing] = await Promise.all([
     listClients(),
     listCatalog(),
     listAssets(),
+    quoteId ? getOrderDetail(quoteId) : Promise.resolve(null),
   ]);
   const catalog = models.filter((row) => row.is_active);
 
@@ -54,7 +61,8 @@ async function NewOrderPage({
       return true;
     });
 
-  const defaultClientId = sp.client?.trim() ?? "";
+  const opened = existing?.order.status === "draft" ? existing : null;
+  const defaultClientId = opened?.order.client_id || sp.client?.trim() || "";
   // Guarantee convert→quote prefill even if label-dedupe dropped the row
   if (
     defaultClientId &&
@@ -75,10 +83,45 @@ async function NewOrderPage({
     }
   }
 
+  const initial: OrderBuilderInitial | undefined = opened
+    ? {
+        orderId: opened.order.id,
+        orderNumber: opened.order.order_number,
+        clientId: opened.order.client_id ?? "",
+        startAt: toDateInputValue(opened.order.start_at),
+        endAt: toDateInputValue(opened.order.end_at),
+        damageWaiver: opened.order.damage_waiver,
+        deposit: asNumber(opened.order.security_deposit),
+        fuel: asNumber(opened.order.fuel_surcharge),
+        notes: opened.order.quote_notes || opened.order.notes || "",
+        jobsite: opened.order.jobsite_name ?? "",
+        deliveryAddress: opened.order.delivery_address ?? "",
+        po: opened.order.purchase_order ?? "",
+        deliveryRequired: opened.order.delivery_required,
+        pickupRequired: opened.order.pickup_required,
+        lines: opened.items.map((item) => ({
+          id: item.id,
+          category: item.category ?? "",
+          catalog_id: item.catalog_id ?? "",
+          quantity: item.quantity,
+          daily_rate: asNumber(item.daily_rate),
+          weekly_rate: asNumber(item.weekly_rate),
+          monthly_rate: asNumber(item.monthly_rate),
+          rate_override: item.rate_override === true,
+          line_notes: item.line_notes ?? "",
+          query: item.equipment_catalog?.sku
+            ? `${item.equipment_catalog.sku} — ${item.equipment_catalog.name}`
+            : "",
+        })),
+      }
+    : undefined;
+
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4">
       <div>
-        <h2 className="font-display text-2xl font-semibold">New quote</h2>
+        <h2 className="font-display text-2xl font-semibold">
+          {initial ? `Quote ${initial.orderNumber}` : "New quote"}
+        </h2>
         <p className="text-sm text-muted-foreground">
           Pick client and dates, add kit, save. Confirm from Orders to send to
           workshop.
@@ -86,6 +129,7 @@ async function NewOrderPage({
       </div>
       <OrderBuilderForm
         defaultClientId={defaultClientId}
+        initial={initial}
         clients={clientOpts}
         catalog={(catalog ?? []).map((c) => {
           const row = c as {

@@ -2,6 +2,7 @@
 
 import { clientPage, pageNotFound } from "@/lib/data/client-page";
 import Link from "next/link";
+import { toDateInputValue } from "@/lib/format-date";
 import { asNumber } from "@/lib/values";
 import { listAssets, listCatalog, listClients } from "@/features/ops/api/rental-api";
 import { getOrderDetail } from "@/features/ops/api/orders-api";
@@ -116,8 +117,8 @@ async function EditDraftOrderPage({
     orderId: o.id,
     orderNumber: o.order_number,
     clientId: o.client_id,
-    startAt: o.start_at.slice(0, 10),
-    endAt: o.end_at.slice(0, 10),
+    startAt: toDateInputValue(o.start_at),
+    endAt: toDateInputValue(o.end_at),
     damageWaiver: o.damage_waiver,
     deposit: asNumber(o.security_deposit),
     fuel: asNumber(o.fuel_surcharge),
@@ -129,6 +130,7 @@ async function EditDraftOrderPage({
     pickupRequired: o.pickup_required,
     lines: (items ?? []).map((raw) => {
       const it = raw as {
+        id: string;
         category: string | null;
         catalog_id: string | null;
         quantity: number;
@@ -146,6 +148,7 @@ async function EditDraftOrderPage({
         ? it.equipment_catalog[0]
         : it.equipment_catalog;
       return {
+        id: it.id,
         category: it.category ?? "",
         catalog_id: it.catalog_id ?? "",
         quantity: it.quantity,

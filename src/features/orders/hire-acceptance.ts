@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { fail, type ActionResult } from "@/lib/actions/result";
-import { notAvailable } from "@/features/ops/api/not-available";
+import { fail, ok, type ActionResult } from "@/lib/actions/result";
+import { ApiError } from "@/features/super-admin/api/contract";
+import { acceptQuoteTerms } from "@/features/ops/api/orders-api";
 
 const schema = z.object({
   order_id: z.string().guid(),
@@ -15,6 +16,12 @@ export async function recordHireAcceptanceAction(
   if (!parsed.success) {
     return fail("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid");
   }
-  // TODO(backend): PUT /orders/{id}/acceptance
-  return notAvailable("Recording the hire acceptance");
+  try {
+    return ok(
+      await acceptQuoteTerms(parsed.data.order_id, parsed.data.accepted_by, parsed.data.method),
+    );
+  } catch (error) {
+    if (error instanceof ApiError) return fail(error.code, error.message);
+    return fail("DB_ERROR", "Could not record the hire acceptance");
+  }
 }

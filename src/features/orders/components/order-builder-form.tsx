@@ -39,6 +39,7 @@ type CatalogOpt = {
 };
 
 type Line = {
+  id?: string;
   category: string;
   catalog_id: string;
   quantity: number;
@@ -418,6 +419,7 @@ export function OrderBuilderForm({
             const items = lines
               .filter((l) => l.category.trim())
               .map((l) => ({
+                ...(l.id ? { id: l.id } : {}),
                 category: l.category,
                 catalog_id: l.catalog_id || "",
                 quantity: clampQty(String(l.quantity)),
