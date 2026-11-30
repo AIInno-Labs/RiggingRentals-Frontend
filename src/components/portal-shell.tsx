@@ -17,17 +17,59 @@ import {
 import { cn } from "@/lib/utils";
 import { useDataVersion } from "@/lib/data/refresh";
 import { getWorkshopNavBadges } from "@/features/workshop/get-workshop-nav-badges";
+import { request } from "@/features/super-admin/api/http/client";
+import type { BackendUser } from "@/features/super-admin/api/rigg-rental-shared";
+import { getToken, updatePrivileges } from "@/lib/api/browser-session";
 
 type PortalShellProps = {
   title: string;
   role: AppRole;
   fullName: string;
   children: ReactNode;
+  /** MENU/ACTION privilege codes for nav-item gating (see rbac/access.ts). Kept fresh by useFreshPrivileges below. */
+  privileges?: string[];
   /** Optional counts keyed by nav href (e.g. workshop Jobs / Repairs). */
   navBadges?: Record<string, number>;
   /** Load the workshop Jobs / Repairs counts in the browser. */
   workshopBadges?: boolean;
 };
+
+/**
+ * The privileges cookie is only set at sign-in, so it goes stale if an admin
+ * changes a role's grants mid-session. Re-fetches /auth/me once on mount and
+ * again whenever `dataVersion` bumps (any save anywhere in the app calls
+ * refreshData(), e.g. a role edit on /roles) - starting from `initial` (the
+ * server-rendered cookie value) so there's no flash of an empty/under-
+ * privileged nav before the first refresh lands.
+ */
+function useFreshPrivileges(initial: string[]): string[] {
+  const [privileges, setPrivileges] = useState(initial);
+  const dataVersion = useDataVersion();
+
+  useEffect(() => {
+    if (!getToken()) return;
+    let cancelled = false;
+
+    async function refresh() {
+      try {
+        const me = await request<BackendUser>("GET", "/auth/me");
+        if (cancelled) return;
+        const next = me.rolesPrivileges ?? [];
+        setPrivileges(next);
+        updatePrivileges(next);
+      } catch {
+        /* keep the last known privileges */
+      }
+    }
+
+    refresh();
+    return () => {
+      cancelled = true;
+    };
+  }, [dataVersion]);
+
+  return privileges;
+}
 
 /** Workshop sidebar counts, loaded from the API in the browser (refreshed after saves). */
 function useWorkshopBadges(enabled: boolean): Record<string, number> | undefined {
@@ -85,9 +127,11 @@ export function PortalShell({
   role,
   fullName,
   children,
+  privileges: initialPrivileges,
   navBadges: navBadgesProp,
   workshopBadges = false,
 }: PortalShellProps) {
+  const privileges = useFreshPrivileges(initialPrivileges ?? []);
   const loadedBadges = useWorkshopBadges(workshopBadges);
   const navBadges = navBadgesProp ?? loadedBadges;
   const showQuote = roleCanCreateQuote(role);
@@ -112,7 +156,7 @@ export function PortalShell({
         {/* Menu scrolls on its own; logo and the account block stay in place. */}
         <div className="sidebar-scroll -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1">
           <Suspense fallback={<div className="min-h-[8rem]" aria-hidden />}>
-            <RoleNav role={role} variant="side" badges={navBadges} />
+            <RoleNav role={role} privileges={privileges} variant="side" badges={navBadges} />
           </Suspense>
         </div>
         <div className="mt-3 shrink-0 border-t border-[#27272a] pt-3">
@@ -183,7 +227,7 @@ export function PortalShell({
           className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-white p-1 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] md:hidden"
         >
           <Suspense fallback={null}>
-            <RoleNav role={role} variant="bottom" badges={navBadges} />
+            <RoleNav role={role} privileges={privileges} variant="bottom" badges={navBadges} />
           </Suspense>
         </nav>
       </div>

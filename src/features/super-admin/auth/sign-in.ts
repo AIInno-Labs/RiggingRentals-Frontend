@@ -13,7 +13,8 @@ export type BackendSignIn =
 /**
  * Shared login, run in the browser against the Rigg Rental API:
  * POST /auth/authenticate, then GET /auth/me to see who signed in.
- * The session (JWT + role + name) is saved in browser-readable cookies.
+ * The session (JWT + role + name + privilege codes) is saved in
+ * browser-readable cookies.
  */
 export async function signInBackendUser(email: string, password: string): Promise<BackendSignIn> {
   if (!process.env.NEXT_PUBLIC_RIGG_RENTAL_API_URL) return { status: "unavailable" };
@@ -27,6 +28,7 @@ export async function signInBackendUser(email: string, password: string): Promis
       expiresInMs: auth.expiresIn,
       name: me.displayName ?? me.email ?? me.username ?? "",
       userId: String(me.id),
+      privileges: me.rolesPrivileges ?? [],
     };
 
     if (isSuperAdmin(me)) {

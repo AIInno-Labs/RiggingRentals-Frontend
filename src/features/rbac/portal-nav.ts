@@ -1,6 +1,7 @@
 import type { AppRole } from "@/features/rbac/types";
+import type { AccessKey } from "@/features/rbac/access";
 
-export type NavLink = { href: string; label: string; title?: string };
+export type NavLink = { href: string; label: string; title?: string; accessKey?: AccessKey };
 
 export type MajorModule = {
   id: string;
@@ -44,18 +45,21 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
               href: "/leads",
               label: "Enquiries",
               title: "Log phone/email enquiries",
+              accessKey: "LEADS_VIEW",
             },
-            { href: "/pipeline", label: "Orders", title: "Quotes and hires" },
+            { href: "/pipeline", label: "Orders", title: "Quotes and hires", accessKey: "ORDERS_VIEW" },
             {
               href: "/pipeline?status=draft",
               label: "Quotes",
               title: "Outstanding quotes",
+              accessKey: "QUOTES_VIEW",
             },
-            { href: "/clients", label: "Customers", title: "Accounts" },
+            { href: "/clients", label: "Customers", title: "Accounts", accessKey: "CLIENTS_VIEW" },
             {
               href: "/availability",
               label: "Fleet",
               title: "Yard availability & rates",
+              accessKey: "AVAILABILITY_VIEW",
             },
           ],
         },
@@ -69,8 +73,8 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
           home: "/workshop",
           match: ["/workshop"],
           minors: [
-            { href: "/workshop", label: "Jobs", title: "Dispatch & returns" },
-            { href: "/workshop/repairs", label: "Repairs", title: "Repair bay" },
+            { href: "/workshop", label: "Jobs", title: "Dispatch & returns", accessKey: "WORKSHOP_VIEW" },
+            { href: "/workshop/repairs", label: "Repairs", title: "Repair bay", accessKey: "WORKSHOP_VIEW" },
           ],
         },
       ];
@@ -83,7 +87,7 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
           home: "/billing",
           match: ["/billing"],
           minors: [
-            { href: "/billing", label: "Invoices", title: "Invoice queue" },
+            { href: "/billing", label: "Invoices", title: "Invoice queue", accessKey: "BILLING_VIEW" },
           ],
         },
       ];
@@ -105,14 +109,16 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
               href: "/leads",
               label: "Enquiries",
               title: "Log phone/email enquiries",
+              accessKey: "LEADS_VIEW",
             },
-            { href: "/pipeline", label: "Orders", title: "Quotes and hires" },
+            { href: "/pipeline", label: "Orders", title: "Quotes and hires", accessKey: "ORDERS_VIEW" },
             {
               href: "/pipeline?status=draft",
               label: "Quotes",
               title: "Outstanding quotes",
+              accessKey: "QUOTES_VIEW",
             },
-            { href: "/clients", label: "Customers", title: "Accounts" },
+            { href: "/clients", label: "Customers", title: "Accounts", accessKey: "CLIENTS_VIEW" },
           ],
         },
         {
@@ -126,13 +132,15 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
               href: "/availability",
               label: "Availability",
               title: "Hire-window grid",
+              accessKey: "AVAILABILITY_VIEW",
             },
             {
               href: "/logistics",
               label: "Logistics",
               title: "Deliveries & pickups",
+              accessKey: "LOGISTICS_VIEW",
             },
-            { href: "/catalog", label: "Catalog", title: "Fleet & rates" },
+            { href: "/catalog", label: "Catalog", title: "Fleet & rates", accessKey: "CATALOG_VIEW" },
           ],
         },
         {
@@ -142,12 +150,13 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
           home: "/workshop",
           match: ["/workshop", "/maintenance"],
           minors: [
-            { href: "/workshop", label: "Jobs", title: "Dispatch & returns" },
-            { href: "/workshop/repairs", label: "Repairs", title: "Repair bay" },
+            { href: "/workshop", label: "Jobs", title: "Dispatch & returns", accessKey: "WORKSHOP_VIEW" },
+            { href: "/workshop/repairs", label: "Repairs", title: "Repair bay", accessKey: "WORKSHOP_VIEW" },
             {
               href: "/maintenance",
               label: "Maintenance",
               title: "Work orders",
+              accessKey: "MAINTENANCE_VIEW",
             },
           ],
         },
@@ -158,7 +167,7 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
           home: "/billing",
           match: ["/billing"],
           minors: [
-            { href: "/billing", label: "Invoices", title: "Invoice queue" },
+            { href: "/billing", label: "Invoices", title: "Invoice queue", accessKey: "BILLING_VIEW" },
           ],
         },
         {

@@ -2,7 +2,7 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { OPS_ROLE_COOKIE } from "@/features/ops/api/session";
-import { NAME_COOKIE, UID_COOKIE } from "@/lib/api/browser-session";
+import { NAME_COOKIE, PRIVILEGES_COOKIE, UID_COOKIE } from "@/lib/api/browser-session";
 import { SA_SESSION_COOKIE, isTokenFresh } from "@/features/super-admin/auth/session-cookie";
 import { isAppRole, type Profile } from "@/features/rbac/types";
 
@@ -15,6 +15,7 @@ export async function getServerProfile(): Promise<Profile | null> {
   const token = jar.get(SA_SESSION_COOKIE)?.value;
   const role = jar.get(OPS_ROLE_COOKIE)?.value;
   if (!token || !isTokenFresh(token) || !role || !isAppRole(role)) return null;
+  const privilegesRaw = jar.get(PRIVILEGES_COOKIE)?.value ?? "";
   return {
     id: jar.get(UID_COOKIE)?.value ?? "",
     full_name: decodeURIComponent(jar.get(NAME_COOKIE)?.value ?? ""),
@@ -22,6 +23,7 @@ export async function getServerProfile(): Promise<Profile | null> {
     is_active: true,
     created_at: "",
     updated_at: "",
+    privileges: privilegesRaw ? decodeURIComponent(privilegesRaw).split(",").filter(Boolean) : [],
   };
 }
 

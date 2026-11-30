@@ -14,6 +14,8 @@ export type Profile = {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  /** MENU/ACTION privilege codes from /auth/me.rolesPrivileges, for nav-item gating (see rbac/access.ts). */
+  privileges: string[];
 };
 
 /** What each role is called in the UI. (`super_admin` is the organization's admin, not the platform Super Admin.) */

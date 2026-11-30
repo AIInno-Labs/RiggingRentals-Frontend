@@ -1,5 +1,5 @@
 import { OPS_ROLE_COOKIE } from "@/features/ops/api/session";
-import { NAME_COOKIE, UID_COOKIE, getToken, readCookie } from "@/lib/api/browser-session";
+import { NAME_COOKIE, UID_COOKIE, getPrivileges, getToken, readCookie } from "@/lib/api/browser-session";
 import { isAppRole, type Profile } from "@/features/rbac/types";
 
 /**
@@ -16,5 +16,6 @@ export async function getCurrentProfile(): Promise<Profile | null> {
     is_active: true,
     created_at: "",
     updated_at: "",
+    privileges: getPrivileges(),
   };
 }
