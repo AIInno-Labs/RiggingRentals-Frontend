@@ -201,7 +201,7 @@ export async function listCatalog(): Promise<ApiCatalogRow[]> {
 
 /** Real, date-specific free/physical unit counts per model, from actual instrument bookings. */
 export async function listModelAvailability(from: string, to: string): Promise<ApiAvailabilityRow[]> {
-  const models = await request<BackendModelAvailability[]>("GET", "/instrument-bookings/availability", {
+  const models = await request<BackendModelAvailability[]>("GET", "/instruments/availability", {
     query: { from, to, granularity: "day" },
   });
   return models.map((model) => ({
