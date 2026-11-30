@@ -477,6 +477,34 @@ function toClient(customer: BackendCustomer): ApiClientRow {
   };
 }
 
+export type ApiSearchResult = {
+  type: "customer" | "quote";
+  id: string;
+  title: string;
+  subtitle: string | null;
+};
+
+type BackendSearchResult = {
+  type: string;
+  id: string;
+  title: string;
+  subtitle: string | null;
+};
+
+/** Header quick-search: clients and quotes in one call. Empty/whitespace query returns []. */
+export async function quickSearch(q: string, limit = 5): Promise<ApiSearchResult[]> {
+  const query = q.trim();
+  if (!query) return [];
+  const results = await request<BackendSearchResult[]>("GET", "/search", {
+    query: { q: query, limit },
+  });
+  return results
+    .filter((r): r is BackendSearchResult & { type: "customer" | "quote" } =>
+      r.type === "customer" || r.type === "quote",
+    )
+    .map((r) => ({ type: r.type, id: r.id, title: r.title, subtitle: r.subtitle }));
+}
+
 function toLead(inquiry: BackendInquiry): ApiLeadRow {
   return {
     id: inquiry.id,

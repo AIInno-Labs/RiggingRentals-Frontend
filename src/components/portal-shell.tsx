@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { logoutAction } from "@/features/auth/actions";
@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { useDataVersion } from "@/lib/data/refresh";
 import { getWorkshopNavBadges } from "@/features/workshop/get-workshop-nav-badges";
 import { request } from "@/features/super-admin/api/http/client";
+import { quickSearch, type ApiSearchResult } from "@/features/ops/api/rental-api";
 import type { BackendUser } from "@/features/super-admin/api/rigg-rental-shared";
 import { getToken, updatePrivileges } from "@/lib/api/browser-session";
 
@@ -90,8 +91,24 @@ function useWorkshopBadges(enabled: boolean): Record<string, number> | undefined
   return badges;
 }
 
+function resultHref(result: ApiSearchResult): string {
+  if (result.type === "customer") return `/clients/${result.id}`;
+  return `/pipeline?q=${encodeURIComponent(result.title)}`;
+}
+
+/**
+ * Live dropdown (clients + quotes, from GET /search) as you type, backed by
+ * quickSearch(). Enter still falls back to findHrefForQuery's per-role
+ * results page, same as before this existed - the dropdown is a shortcut
+ * on top, not a replacement.
+ */
 function HeaderFind({ role }: { role: AppRole }) {
   const router = useRouter();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<ApiSearchResult[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
   const placeholder =
     role === "finance"
       ? "Quote or invoice #"
@@ -99,26 +116,102 @@ function HeaderFind({ role }: { role: AppRole }) {
         ? "Order #, client, or RRP #"
         : "Client, quote #, or PO";
 
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      setLoading(true);
+      quickSearch(q)
+        .then((hits) => {
+          if (cancelled) return;
+          setResults(hits);
+          setOpen(true);
+        })
+        .catch(() => {
+          if (!cancelled) setResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query]);
+
+  useEffect(() => {
+    function onPointerDown(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, []);
+
   return (
-    <form
-      className="min-w-0 flex-1 md:max-w-xs"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const fd = new FormData(e.currentTarget);
-        router.push(findHrefForQuery(role, String(fd.get("q") ?? "")));
-      }}
-    >
-      <label htmlFor="portal_find" className="sr-only">
-        Find
-      </label>
-      <Input
-        id="portal_find"
-        name="q"
-        placeholder={placeholder}
-        className="h-9 border-[#3f3f46] bg-[#1a1a1a] text-[#fafafa] placeholder:text-[#71717a]"
-        autoComplete="off"
-      />
-    </form>
+    <div ref={containerRef} className="relative min-w-0 flex-1 md:max-w-xs">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setOpen(false);
+          router.push(findHrefForQuery(role, query));
+        }}
+      >
+        <label htmlFor="portal_find" className="sr-only">
+          Find
+        </label>
+        <Input
+          id="portal_find"
+          name="q"
+          value={query}
+          onChange={(e) => {
+            const next = e.target.value;
+            setQuery(next);
+            if (!next.trim()) {
+              setResults([]);
+              setOpen(false);
+            }
+          }}
+          onFocus={() => {
+            if (results.length > 0) setOpen(true);
+          }}
+          placeholder={placeholder}
+          className="h-9 border-[#3f3f46] bg-[#1a1a1a] text-[#fafafa] placeholder:text-[#71717a]"
+          autoComplete="off"
+        />
+      </form>
+      {open && query.trim() ? (
+        <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-80 overflow-auto rounded-lg border border-[#3f3f46] bg-[#1a1a1a] shadow-xl">
+          {loading ? (
+            <p className="px-3 py-2 text-xs text-[#a1a1aa]">Searching…</p>
+          ) : results.length === 0 ? (
+            <p className="px-3 py-2 text-xs text-[#a1a1aa]">No matches</p>
+          ) : (
+            <ul className="py-1">
+              {results.map((result) => (
+                <li key={`${result.type}-${result.id}`}>
+                  <Link
+                    href={resultHref(result)}
+                    onClick={() => setOpen(false)}
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-sm text-[#fafafa] hover:bg-white/10"
+                  >
+                    <span className="truncate">{result.title}</span>
+                    <span className="shrink-0 text-[10px] uppercase tracking-wide text-[#a1a1aa]">
+                      {result.type === "customer" ? "Client" : "Quote"}
+                      {result.subtitle ? ` · ${result.subtitle}` : ""}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
