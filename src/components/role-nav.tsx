@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AppRole } from "@/features/rbac/types";
+import { can } from "@/features/rbac/access";
 import {
   activeMajorForPath,
   majorModulesForRole,
@@ -13,6 +14,10 @@ import {
   type MajorModule,
   type NavLink,
 } from "@/features/rbac/portal-nav";
+
+function visibleLinks(links: NavLink[], privileges: string[]): NavLink[] {
+  return links.filter((link) => !link.accessKey || can(privileges, link.accessKey));
+}
 
 function NavBadge({
   count,
@@ -160,17 +165,22 @@ function MajorSection({
 
 export function RoleNav({
   role,
+  privileges = [],
   variant = "side",
   badges,
 }: {
   role: AppRole;
+  privileges?: string[];
   variant?: "side" | "bottom";
   badges?: Record<string, number>;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const search = searchParams.toString();
-  const majors = majorModulesForRole(role);
+  const majors = majorModulesForRole(role).map((m) => ({
+    ...m,
+    minors: visibleLinks(m.minors, privileges),
+  }));
   const activeMajor = activeMajorForPath(majors, pathname);
   const multi = majors.length > 1;
   const showOpsHome = role === "super_admin" && multi;

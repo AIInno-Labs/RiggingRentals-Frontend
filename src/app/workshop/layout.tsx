@@ -17,6 +17,7 @@ export default async function WorkshopLayout({
       title="Workshop floor"
       role={profile.role}
       fullName={profile.full_name}
+      privileges={profile.privileges}
       workshopBadges
     >
       {children}

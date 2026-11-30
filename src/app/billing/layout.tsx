@@ -17,6 +17,7 @@ export default async function BillingLayout({
       title="Finance desk"
       role={profile.role}
       fullName={profile.full_name}
+      privileges={profile.privileges}
     >
       {children}
     </PortalShell>

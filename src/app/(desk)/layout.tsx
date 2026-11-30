@@ -18,6 +18,7 @@ export default async function AdminLayout({
       title={portalTitleForRole(profile.role)}
       role={profile.role}
       fullName={profile.full_name}
+      privileges={profile.privileges}
     >
       {children}
     </PortalShell>

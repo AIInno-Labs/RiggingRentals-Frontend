@@ -7,6 +7,7 @@
  *   rr_role        portal role for organization users (sales / workshop / finance / super_admin)
  *   rr_name        display name for the header
  *   rr_uid         backend user id
+ *   rr_priv        comma-joined privilege codes from /auth/me.rolesPrivileges (MENU/ACTION nav gating)
  */
 
 import { SA_SESSION_COOKIE, isTokenFresh } from "@/features/super-admin/auth/session-cookie";
@@ -14,7 +15,8 @@ import { OPS_ROLE_COOKIE } from "@/features/ops/api/session";
 
 export const NAME_COOKIE = "rr_name";
 export const UID_COOKIE = "rr_uid";
-export const SESSION_COOKIES = [SA_SESSION_COOKIE, OPS_ROLE_COOKIE, NAME_COOKIE, UID_COOKIE] as const;
+export const PRIVILEGES_COOKIE = "rr_priv";
+export const SESSION_COOKIES = [SA_SESSION_COOKIE, OPS_ROLE_COOKIE, NAME_COOKIE, UID_COOKIE, PRIVILEGES_COOKIE] as const;
 
 export function readCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
@@ -36,6 +38,35 @@ export function getToken(): string | null {
   return token && isTokenFresh(token) ? token : null;
 }
 
+/** This user's flattened privilege codes (MENU and ACTION codes), or [] if none were saved. */
+export function getPrivileges(): string[] {
+  const raw = readCookie(PRIVILEGES_COOKIE);
+  return raw ? raw.split(",").filter(Boolean) : [];
+}
+
+/**
+ * Re-saves just the privileges cookie, keeping its expiry in step with the
+ * current token's remaining lifetime. For refreshing privileges mid-session
+ * (e.g. after an admin changes a role's grants) without touching the token/
+ * role/name cookies or forcing a re-login - see PortalShell's periodic
+ * refresh.
+ */
+export function updatePrivileges(privileges: string[]) {
+  const token = getToken();
+  if (!token) return;
+  let maxAge = 60 * 60 * 24;
+  try {
+    const payload = token.split(".")[1];
+    if (payload) {
+      const exp = (JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))) as { exp?: number }).exp;
+      if (typeof exp === "number") maxAge = Math.max(60, exp - Math.floor(Date.now() / 1000));
+    }
+  } catch {
+    /* keep the fallback */
+  }
+  writeCookie(PRIVILEGES_COOKIE, privileges.join(","), maxAge);
+}
+
 export function saveSession(session: {
   token: string;
   expiresInMs: number;
@@ -43,6 +74,7 @@ export function saveSession(session: {
   role?: string;
   name: string;
   userId: string;
+  privileges?: string[];
 }) {
   const maxAge = Math.max(60, Math.floor(session.expiresInMs / 1000));
   writeCookie(SA_SESSION_COOKIE, session.token, maxAge);
@@ -50,6 +82,7 @@ export function saveSession(session: {
   else writeCookie(OPS_ROLE_COOKIE, "", 0);
   writeCookie(NAME_COOKIE, session.name, maxAge);
   writeCookie(UID_COOKIE, session.userId, maxAge);
+  writeCookie(PRIVILEGES_COOKIE, (session.privileges ?? []).join(","), maxAge);
 }
 
 export function clearSession() {
