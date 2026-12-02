@@ -4,10 +4,20 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ActiveBadge, PrivilegeTypeBadge } from "@/features/super-admin/components/common/badges";
+import { ActiveBadge, PrivilegeTypeBadge, ToneBadge } from "@/features/super-admin/components/common/badges";
 import { ClickableRow } from "@/features/super-admin/components/common/clickable-row";
 import { Segmented } from "@/features/super-admin/components/common/form-parts";
-import { DetailList, EmptyState, Note, PageHeader, Panel, PanelHeader, StackedCell } from "@/features/super-admin/components/common/layout-parts";
+import { Label } from "@/components/ui/label";
+import {
+  DetailList,
+  EmptyState,
+  Note,
+  PageHeader,
+  Panel,
+  SA_BUTTON,
+  StackedCell,
+  TableFrame,
+} from "@/features/super-admin/components/common/layout-parts";
 import { ConfirmDialog, SidePanel } from "@/features/super-admin/components/common/overlays";
 import { UrlSearchInput, UrlStatusSelect, useUrlParams } from "@/features/super-admin/components/common/url-filters";
 import { PrivilegeFormDialog } from "@/features/super-admin/components/privileges/privilege-form-dialog";
@@ -62,31 +72,50 @@ export function PrivilegesTable({
 
   const typeOptions = (["all", ...PRIVILEGE_TYPE_ORDER] as const).map((t) => ({
     value: t,
-    label: (
-      <>
-        {t === "all" ? T.allTypes : PRIVILEGE_TYPES[t].label}{" "}
-        <span className="text-muted-foreground">{t === "all" ? list.total : list.countsByType[t]}</span>
-      </>
-    ),
+    label: `${t === "all" ? T.allTypes : PRIVILEGE_TYPES[t].label} ${t === "all" ? list.total : list.countsByType[t]}`,
   }));
 
   return (
     <>
-      <PageHeader title={T.title} description={T.description} actions={<Button onClick={() => openForm()}>{T.create}</Button>} />
+      <PageHeader
+        title={T.title}
+        description={T.description}
+        actions={
+          <Button className={SA_BUTTON.primary} onClick={() => openForm()}>
+            {T.create}
+          </Button>
+        }
+      />
       <Panel>
-        <PanelHeader actions={<span className="self-center text-[12.5px] text-muted-foreground">{COPY.common.showing(list.items.length, list.total)}</span>}>
-          <div className="flex flex-wrap items-center gap-2">
-            <UrlSearchInput placeholder={T.searchPlaceholder} ariaLabel={T.searchLabel} />
-            <Segmented<PrivilegeType | "all">
-              ariaLabel={T.columns.type}
-              value={type}
-              options={typeOptions}
-              onChange={(t) => update({ [QUERY.type]: t === "all" ? null : t })}
-            />
-            <UrlStatusSelect />
+        <div className="flex flex-wrap items-end justify-between gap-4 px-6 pt-6 pb-4">
+          <Segmented<PrivilegeType | "all">
+            size="lg"
+            ariaLabel={T.columns.type}
+            value={type}
+            options={typeOptions}
+            onChange={(t) => update({ [QUERY.type]: t === "all" ? null : t })}
+          />
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="grid w-full gap-2 sm:w-[280px]">
+              <Label htmlFor="priv-search" className="text-sm font-medium text-brand-ink">
+                {T.search}
+              </Label>
+              <UrlSearchInput
+                id="priv-search"
+                placeholder={T.searchPlaceholder}
+                ariaLabel={T.searchLabel}
+                className="h-10 max-w-none flex-none bg-white px-3 text-[15px]"
+              />
+            </div>
+            <div className="grid w-full gap-2 sm:w-[240px]">
+              <Label htmlFor="priv-status" className="text-sm font-medium text-brand-ink">
+                {COPY.common.statusLabel}
+              </Label>
+              <UrlStatusSelect id="priv-status" className="h-10 w-full px-3 text-[15px]" />
+            </div>
           </div>
-        </PanelHeader>
-        <div className="px-2 pb-2">
+        </div>
+        <TableFrame>
           <Table>
             <TableHeader>
               <TableRow>
@@ -102,23 +131,23 @@ export function PrivilegesTable({
               {list.items.length ? (
                 list.items.map((p) => (
                   <ClickableRow key={p.code} onOpen={() => setSelectedCode(p.code)} dimmed={!p.active} label={`${COPY.common.open} ${p.label}`}>
-                    <TableCell className="font-mono text-[12.5px]">{p.code}</TableCell>
+                    <TableCell className="font-mono text-[13px] text-brand-ink">{p.code}</TableCell>
                     <TableCell>
                       <StackedCell primary={p.label} secondary={p.description || undefined} />
                     </TableCell>
                     <TableCell>
                       <PrivilegeTypeBadge type={p.type} />
                     </TableCell>
-                    <TableCell>{p.area}</TableCell>
+                    <TableCell className="text-zinc-600">{p.area}</TableCell>
                     <TableCell>
                       <ActiveBadge active={p.active} />
                     </TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="outline" onClick={() => openForm(p)}>
+                        <Button variant="outline" className={SA_BUTTON.outline} onClick={() => openForm(p)}>
                           {COPY.common.edit}
                         </Button>
-                        <Button size="sm" variant={p.active ? "destructive" : "outline"} disabled={pending} onClick={() => toggleActive(p)}>
+                        <Button variant="outline" className={SA_BUTTON.outline} disabled={pending} onClick={() => toggleActive(p)}>
                           {p.active ? COPY.common.deactivate : COPY.common.activate}
                         </Button>
                       </div>
@@ -134,9 +163,9 @@ export function PrivilegesTable({
               )}
             </TableBody>
           </Table>
-        </div>
+        </TableFrame>
       </Panel>
-      <p className="mt-2.5 text-[12.5px] text-muted-foreground">{T.footnote}</p>
+      <p className="mt-3 text-[13px] text-zinc-500">{T.footnote}</p>
 
       <SidePanel
         open={!!selected}
@@ -206,11 +235,19 @@ function PrivilegeDetails({ privilege: p }: { privilege: Privilege }) {
           [F.allows, p.label],
           [
             F.type,
-            <span key="t">
-              <PrivilegeTypeBadge type={p.type} /> <span className="text-[12.5px] text-muted-foreground">{PRIVILEGE_TYPES[p.type].meaning}</span>
-            </span>,
+            <div key="t" className="grid justify-items-start gap-1">
+              <PrivilegeTypeBadge type={p.type} />
+              <span className="text-[13px] font-normal text-zinc-500">{PRIVILEGE_TYPES[p.type].meaning}</span>
+            </div>,
           ],
-          [F.area, p.area],
+          [
+            F.area,
+            p.area ? (
+              <ToneBadge key="a" tone="neutral" className="m-0 font-mono text-[12px] tracking-[0.06em]">
+                {p.area}
+              </ToneBadge>
+            ) : null,
+          ],
           [F.description, p.description],
           [F.status, <ActiveBadge key="s" active={p.active} />],
           [F.added, p.createdAt],

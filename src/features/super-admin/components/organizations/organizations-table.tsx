@@ -2,20 +2,23 @@
 
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ActiveBadge, ToneBadge } from "@/features/super-admin/components/common/badges";
+import { ActiveBadge, CodeBadge } from "@/features/super-admin/components/common/badges";
 import { ClickableRow } from "@/features/super-admin/components/common/clickable-row";
-import { EmptyState, PageHeader, Panel, PanelHeader, StackedCell } from "@/features/super-admin/components/common/layout-parts";
+import { EmptyState, PageHeader, Panel, SA_BUTTON, StackedCell, TableFrame } from "@/features/super-admin/components/common/layout-parts";
 import { UrlSearchInput, UrlStatusSelect, useUrlParams } from "@/features/super-admin/components/common/url-filters";
 import { useOrganizationControls } from "@/features/super-admin/components/organizations/use-organization-controls";
 import { COPY } from "@/features/super-admin/constants/copy";
 import { STATE_TIME_ZONES } from "@/features/super-admin/constants/domain";
 import { QUERY } from "@/features/super-admin/constants/routes";
 import type { OrganizationFilters, OrganizationSummary } from "@/features/super-admin/types";
+import { cn } from "@/lib/utils";
 
 const T = COPY.organizations;
+const SMALL = "h-8 px-3 text-[13px]";
 
-/** Organizations page body: filters, table, and all organization overlays. */
+/** Organizations page body: filters, the full-width list, and the side panel / dialogs. */
 export function OrganizationsTable({
   organizations,
   total,
@@ -42,39 +45,67 @@ export function OrganizationsTable({
 
   return (
     <>
-      <PageHeader title={T.title} description={T.description} actions={<Button onClick={controls.openCreate}>{T.create}</Button>} />
+      <PageHeader
+        title={T.title}
+        description={T.description}
+        actions={
+          <Button className={SA_BUTTON.primary} onClick={controls.openCreate}>
+            {T.create}
+          </Button>
+        }
+      />
       <Panel>
-        <PanelHeader actions={<span className="self-center text-[12.5px] text-muted-foreground">{COPY.common.showing(rows.length, total)}</span>}>
-          <div className="flex flex-wrap items-center gap-2">
-            <UrlSearchInput placeholder={T.searchPlaceholder} ariaLabel={T.searchLabel} />
-            <UrlStatusSelect />
+        <div className="flex flex-wrap items-end gap-3 px-6 pt-6 pb-4">
+          <div className="grid min-w-0 flex-[1_1_320px] gap-2">
+            <Label htmlFor="org-search" className="text-sm font-medium text-brand-ink">
+              {T.search}
+            </Label>
+            <UrlSearchInput
+              id="org-search"
+              placeholder={T.searchPlaceholder}
+              ariaLabel={T.searchLabel}
+              className="h-10 max-w-none flex-none bg-white px-3 text-[15px]"
+            />
           </div>
-        </PanelHeader>
-        <div className="px-2 pb-2">
+          <div className="grid w-full gap-2 sm:w-[240px]">
+            <span className="text-sm font-medium text-brand-ink">{COPY.common.statusLabel}</span>
+            <UrlStatusSelect className="h-10 w-full px-3 text-[15px]" />
+          </div>
+        </div>
+        <TableFrame>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>{T.columns.code}</TableHead>
+                <TableHead className="w-[90px]">{T.columns.code}</TableHead>
                 <TableHead>{T.columns.organization}</TableHead>
                 <TableHead>{T.columns.address}</TableHead>
                 <TableHead>{T.columns.admin}</TableHead>
                 <TableHead>{T.columns.status}</TableHead>
-                <TableHead className="w-px" />
+                <TableHead>
+                  <span className="sr-only">{T.columns.actions}</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {rows.length ? (
                 rows.map((o) => (
-                  <ClickableRow key={o.id} onOpen={() => controls.openDetails(o.id)} dimmed={!o.active} label={`${COPY.common.open} ${o.name}`}>
+                  <ClickableRow
+                    key={o.id}
+                    onOpen={() => controls.openDetails(o.id)}
+                    dimmed={!o.active}
+                    label={`${COPY.common.open} ${o.name}`}
+                  >
                     <TableCell>
-                      <ToneBadge tone="dark">{o.code}</ToneBadge>
+                      <CodeBadge code={o.code} />
                     </TableCell>
                     <TableCell>
                       <StackedCell primary={o.name} secondary={`${o.state} · ${STATE_TIME_ZONES[o.state]}`} />
                     </TableCell>
-                    <TableCell className="text-[12.5px] whitespace-normal">
-                      {o.address}
-                      <div className="text-muted-foreground">{[o.phone, o.email].filter(Boolean).join(" · ")}</div>
+                    <TableCell className="max-w-[340px]">
+                      <StackedCell
+                        primary={<span className="font-normal">{o.address || COPY.common.none}</span>}
+                        secondary={[o.phone, o.email].filter(Boolean).join(" · ") || undefined}
+                      />
                     </TableCell>
                     <TableCell>
                       <StackedCell primary={o.admin.name} secondary={o.admin.email} />
@@ -82,14 +113,14 @@ export function OrganizationsTable({
                     <TableCell>
                       <ActiveBadge active={o.active} />
                     </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="outline" onClick={() => controls.openEdit(o)}>
+                    <TableCell className="text-right whitespace-nowrap">
+                      <div className="inline-flex gap-2">
+                        <Button variant="outline" className={cn(SA_BUTTON.outline, SMALL)} onClick={() => controls.openEdit(o)}>
                           {COPY.common.edit}
                         </Button>
                         <Button
-                          size="sm"
-                          variant={o.active ? "destructive" : "outline"}
+                          variant="outline"
+                          className={cn(o.active ? SA_BUTTON.danger : SA_BUTTON.primary, SMALL)}
                           disabled={controls.pending}
                           onClick={() => controls.toggleActive(o)}
                         >
@@ -108,7 +139,8 @@ export function OrganizationsTable({
               )}
             </TableBody>
           </Table>
-        </div>
+          <p className="mt-4 text-sm text-zinc-500">{T.showing(rows.length, total)}</p>
+        </TableFrame>
       </Panel>
       {controls.overlays}
     </>

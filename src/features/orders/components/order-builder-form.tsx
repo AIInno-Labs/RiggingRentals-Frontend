@@ -25,7 +25,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { EQUIPMENT_CATEGORIES } from "@/features/catalog/equipment-categories";
 
 type ClientOpt = { id: string; label: string };
 type CatalogOpt = {
@@ -96,11 +95,14 @@ function clampQty(raw: string, fallback = 1): number {
 export function OrderBuilderForm({
   clients,
   catalog,
+  categories = [],
   defaultClientId = "",
   initial,
 }: {
   clients: ClientOpt[];
   catalog: CatalogOpt[];
+  /** Equipment categories from the backend (Catalog → Categories). */
+  categories?: string[];
   defaultClientId?: string;
   initial?: OrderBuilderInitial;
 }) {
@@ -149,6 +151,16 @@ export function OrderBuilderForm({
   const linesRef = useRef(lines);
   linesRef.current = lines;
   const availGen = useRef(0);
+
+  // Only categories the backend knows (its list + those on catalog models + ones
+  // already on this quote), so saving never has to invent a category.
+  const categoryOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const name of categories) if (name.trim()) names.add(name.trim());
+    for (const c of catalog) if (c.category?.trim()) names.add(c.category.trim());
+    for (const l of initial?.lines ?? []) if (l.category?.trim()) names.add(l.category.trim());
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }, [categories, catalog, initial]);
 
   const catalogMap = useMemo(
     () => new Map(catalog.map((c) => [c.id, c])),
@@ -473,6 +485,13 @@ export function OrderBuilderForm({
               toast.error(result.error.message);
               return;
             }
+            if ("incomplete" in result.data && result.data.incomplete) {
+              toast.error(
+                `Quote ${result.data.order_number} was saved, but not all lines were: ${result.data.incomplete}. Opening it so you can finish it.`,
+              );
+              router.push(`/orders/${result.data.id}/edit`);
+              return;
+            }
             toast.success(
               initial
                 ? `Quote ${result.data.order_number} updated`
@@ -517,17 +536,25 @@ export function OrderBuilderForm({
                 <span className="font-medium text-[#111111]">
                   {selectedClient.label}
                 </span>
-                <button
-                  type="button"
-                  className="ml-2 text-xs text-muted-foreground underline-offset-2 hover:underline"
-                  onClick={() => {
-                    setClientId("");
-                    setClientQuery("");
-                    setClientOpen(true);
-                  }}
-                >
-                  Change
-                </button>
+                {initial ? (
+                  // TODO(backend): PUT /quotes/{id} ignores customerId, so a saved
+                  // quote's client can't change yet. Start a new quote instead.
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    (can&apos;t be changed on a saved quote)
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="ml-2 text-xs text-muted-foreground underline-offset-2 hover:underline"
+                    onClick={() => {
+                      setClientId("");
+                      setClientQuery("");
+                      setClientOpen(true);
+                    }}
+                  >
+                    Change
+                  </button>
+                )}
               </p>
             ) : (
               <div className="relative">
@@ -705,8 +732,10 @@ export function OrderBuilderForm({
                     });
                   }}
                 >
-                  <option value="">Select category…</option>
-                  {EQUIPMENT_CATEGORIES.map((cat) => (
+                  <option value="">
+                    {categoryOptions.length ? "Select category…" : "No categories yet — add them in Catalog"}
+                  </option>
+                  {categoryOptions.map((cat) => (
                     <option key={cat} value={cat}>
                       {cat}
                     </option>

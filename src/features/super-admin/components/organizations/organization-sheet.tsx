@@ -4,16 +4,18 @@ import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { ActiveBadge, ToneBadge } from "@/features/super-admin/components/common/badges";
-import { DetailList, SectionTitle } from "@/features/super-admin/components/common/layout-parts";
+import { ActiveBadge, CodeBadge } from "@/features/super-admin/components/common/badges";
+import { DetailList, Eyebrow, SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
 import { SidePanel } from "@/features/super-admin/components/common/overlays";
-import { RoutePending } from "@/components/route-pending";
+import { PendingLabel } from "@/components/spinner";
+import { SheetSkeleton } from "@/features/super-admin/components/common/skeletons";
 import { getOrganizationAction, resetOrganizationAdminPasswordAction } from "@/features/super-admin/actions/organizations";
 import { COPY } from "@/features/super-admin/constants/copy";
 import { STATE_TIME_ZONES } from "@/features/super-admin/constants/domain";
 import { SA_ROUTES } from "@/features/super-admin/constants/routes";
 import { scopedHref } from "@/features/super-admin/lib/search-params";
 import type { Organization, OrganizationDetail } from "@/features/super-admin/types";
+import { cn } from "@/lib/utils";
 
 const T = COPY.organizations.sheet;
 const initials = (name: string) =>
@@ -23,6 +25,41 @@ const initials = (name: string) =>
     .slice(0, 2)
     .join("")
     .toUpperCase();
+
+/** Loads one organization's set-up details; reloads when `reloadKey` changes. */
+export function useOrganizationDetail(organizationId: string | null, reloadKey: number) {
+  const [detail, setDetail] = useState<OrganizationDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!organizationId) return;
+    let cancelled = false;
+    getOrganizationAction(organizationId).then((result) => {
+      if (cancelled) return;
+      setDetail(result.success ? result.data : null);
+      setError(result.success ? null : result.error.message);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [organizationId, reloadKey]);
+
+  // Don't show a previous organization's details while the next one loads.
+  return { current: detail?.id === organizationId ? detail : null, error };
+}
+
+/** Sends the organization's Admin a password reset. */
+export function useResetAdminPassword() {
+  const [resetting, startReset] = useTransition();
+  function resetPassword(o: OrganizationDetail) {
+    startReset(async () => {
+      const result = await resetOrganizationAdminPasswordAction(o.id);
+      if (result.success) toast.success(COPY.organizations.toast.passwordReset(result.data.email));
+      else toast.error(result.error.message);
+    });
+  }
+  return { resetting, resetPassword };
+}
 
 /** Loads one organization's set-up details when opened. */
 export function OrganizationSheet({
@@ -39,52 +76,47 @@ export function OrganizationSheet({
   onEdit: (organization: Organization) => void;
   onToggleActive: (organization: Organization) => void;
 }) {
-  const [detail, setDetail] = useState<OrganizationDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [resetting, startReset] = useTransition();
-
-  useEffect(() => {
-    if (!organizationId) return;
-    let cancelled = false;
-    getOrganizationAction(organizationId).then((result) => {
-      if (cancelled) return;
-      setDetail(result.success ? result.data : null);
-      setError(result.success ? null : result.error.message);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [organizationId, reloadKey]);
-
-  // Don't show a previous organization's details while the next one loads.
-  const current = detail?.id === organizationId ? detail : null;
-
-  function resetPassword(o: OrganizationDetail) {
-    startReset(async () => {
-      const result = await resetOrganizationAdminPasswordAction(o.id);
-      if (result.success) toast.success(COPY.organizations.toast.passwordReset(result.data.email));
-      else toast.error(result.error.message);
-    });
-  }
+  const { current, error } = useOrganizationDetail(organizationId, reloadKey);
+  const { resetting, resetPassword } = useResetAdminPassword();
 
   return (
     <SidePanel
       open={!!organizationId}
       onOpenChange={(open) => !open && onClose()}
       title={current?.name ?? COPY.organizations.title}
-      subtitle={current ? T.subtitle(current.active) : undefined}
-      footer={
+      subtitle={
         current ? (
           <>
-            <Button variant={current.active ? "destructive" : "outline"} onClick={() => onToggleActive(current)}>
-              {current.active ? COPY.common.deactivate : COPY.common.activate}
-            </Button>
-            <Button variant="outline" disabled={resetting} onClick={() => resetPassword(current)}>
-              {T.resetPassword}
-            </Button>
-            <span className="flex-1" />
-            <Button onClick={() => onEdit(current)}>{T.edit}</Button>
+            <CodeBadge code={current.code} />
+            <ActiveBadge active={current.active} />
+            <span>{T.created(current.createdAt)}</span>
           </>
+        ) : undefined
+      }
+      footer={
+        current ? (
+          <div className="grid w-full gap-2">
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                className={cn(SA_BUTTON.outline, "flex-1")}
+                disabled={resetting}
+                onClick={() => resetPassword(current)}
+              >
+                <PendingLabel pending={resetting}>{T.resetPassword}</PendingLabel>
+              </Button>
+              <Button className={cn(SA_BUTTON.dark, "min-w-24")} onClick={() => onEdit(current)}>
+                {T.edit}
+              </Button>
+            </div>
+            <Button
+              variant="outline"
+              className={cn(current.active ? SA_BUTTON.danger : SA_BUTTON.primary, "w-full")}
+              onClick={() => onToggleActive(current)}
+            >
+              {current.active ? T.deactivate : T.activate}
+            </Button>
+          </div>
         ) : null
       }
     >
@@ -93,7 +125,7 @@ export function OrganizationSheet({
           {error}
         </p>
       ) : !current ? (
-        <RoutePending label={COPY.common.loading} />
+        <SheetSkeleton />
       ) : (
         <OrganizationDetails detail={current} onNavigate={onClose} />
       )}
@@ -105,48 +137,39 @@ function OrganizationDetails({ detail: o, onNavigate }: { detail: OrganizationDe
   const F = T.fields;
   return (
     <>
-      <SectionTitle>{T.organizationSection}</SectionTitle>
+      <Eyebrow className="mb-3">{T.organizationSection}</Eyebrow>
       <DetailList
         rows={[
-          [F.code, <ToneBadge key="c" tone="dark">{o.code}</ToneBadge>],
-          [F.status, <ActiveBadge key="s" active={o.active} />],
+          [F.code, <CodeBadge key="c" code={o.code} />],
           [F.state, o.state],
           [F.timeZone, STATE_TIME_ZONES[o.state]],
           [F.address, o.address],
           [F.phone, o.phone],
           [F.email, o.email],
-          [F.created, o.createdAt],
         ]}
       />
 
-      <SectionTitle>{T.adminSection}</SectionTitle>
-      <div className="mb-3 flex items-center gap-3">
-        <div className="grid size-11 shrink-0 place-items-center rounded-full bg-brand font-display text-lg font-bold text-brand-ink">
-          {initials(o.admin.name)}
-        </div>
-        <div>
-          <div className="font-medium">{o.admin.name}</div>
-          <div className="text-[12.5px] text-muted-foreground">{o.admin.email}</div>
-        </div>
-      </div>
-      <DetailList rows={[[F.mobile, o.admin.phone]]} />
+      <Eyebrow className="mt-7 mb-3">{T.adminSection}</Eyebrow>
+      <AdminCard admin={o.admin} />
 
-      <SectionTitle>{T.settingsSection(o.name)}</SectionTitle>
-      <div className="grid gap-2">
-        <SettingsLink
-          title={T.parameters}
-          hint={
-            <>
-              {T.parametersHint(o.parameterOverrideCount)}
-              {o.missingParameterCount ? <span className="text-destructive"> · {T.parametersMissing(o.missingParameterCount)}</span> : null}
-            </>
-          }
+      <Eyebrow className="mt-7 mb-3">{T.setupSection}</Eyebrow>
+      <div className="grid grid-cols-3 gap-2">
+        <SetupTile
+          value={o.parameterOverrideCount}
+          label={T.ownValues}
           href={scopedHref(SA_ROUTES.parameters, o.id)}
           onNavigate={onNavigate}
         />
-        <SettingsLink
-          title={T.emails}
-          hint={T.emailsHint(o.customEmailCount, o.emailsOnCount)}
+        <SetupTile
+          value={o.missingParameterCount}
+          label={T.missingValues}
+          href={scopedHref(SA_ROUTES.parameters, o.id)}
+          alert={o.missingParameterCount > 0}
+          onNavigate={onNavigate}
+        />
+        <SetupTile
+          value={o.emailsOnCount}
+          label={T.emailsOn}
           href={scopedHref(SA_ROUTES.notifications, o.id)}
           onNavigate={onNavigate}
         />
@@ -155,18 +178,41 @@ function OrganizationDetails({ detail: o, onNavigate }: { detail: OrganizationDe
   );
 }
 
-function SettingsLink({ title, hint, href, onNavigate }: { title: string; hint: React.ReactNode; href: string; onNavigate: () => void }) {
+/** The organization's Admin: initials, name, email and mobile. */
+export function AdminCard({ admin }: { admin: Organization["admin"] }) {
   return (
-    <div className="flex items-center justify-between gap-2.5 rounded-xl border border-zinc-200 bg-white px-3 py-2.5">
-      <div>
-        <p className="font-medium">{title}</p>
-        <p className="text-xs text-muted-foreground">{hint}</p>
+    <div className="flex items-center gap-3.5 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3.5">
+      <div className="grid size-11 shrink-0 place-items-center rounded-full bg-brand font-display text-lg font-bold text-brand-ink">
+        {initials(admin.name)}
       </div>
-      <Button asChild size="sm" variant="outline">
-        <Link href={href} onClick={onNavigate}>
-          {COPY.common.open}
-        </Link>
-      </Button>
+      <div className="min-w-0 text-sm">
+        <p className="font-semibold text-brand-ink">{admin.name}</p>
+        <p className="truncate text-zinc-500">{admin.email}</p>
+        {admin.phone ? <p className="text-zinc-500">{admin.phone}</p> : null}
+      </div>
     </div>
+  );
+}
+
+function SetupTile({
+  value,
+  label,
+  href,
+  alert,
+  onNavigate,
+}: {
+  value: number;
+  label: string;
+  href: string;
+  alert?: boolean;
+  onNavigate: () => void;
+}) {
+  return (
+    <Link href={href} onClick={onNavigate} className="rounded-xl bg-zinc-100 px-3.5 py-3 transition-colors hover:bg-zinc-200">
+      <p className={cn("font-display text-[28px] leading-none font-semibold tabular-nums text-brand-ink", alert && "text-[#b42318]")}>
+        {value}
+      </p>
+      <p className="mt-1.5 text-[13px] text-zinc-500">{label}</p>
+    </Link>
   );
 }

@@ -10,6 +10,7 @@
 const AREA_LABELS: Record<string, string> = {
   CUSTOMER: "Customers",
   INQUIRY: "Enquiries",
+  QUOTE: "Quotes & orders",
   EQUIPMENT_CATEGORY: "Equipment categories",
   INVENTORY_MODEL: "Catalog models",
   INSTRUMENT: "Units (serials)",
@@ -106,6 +107,9 @@ export const ROLE_PRESETS: RolePreset[] = [
       "INQUIRY_READ",
       "INQUIRY_CREATE",
       "INQUIRY_UPDATE",
+      "QUOTE_READ",
+      "QUOTE_CREATE",
+      "QUOTE_UPDATE",
       "EQUIPMENT_CATEGORY_READ",
       "INVENTORY_MODEL_READ",
       "INSTRUMENT_READ",
@@ -122,6 +126,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       "INVENTORY_MODEL_READ",
       "INSTRUMENT_READ",
       "INSTRUMENT_UPDATE",
+      "QUOTE_READ",
     ],
   },
   {
@@ -133,6 +138,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       "CUSTOMER_READ",
       "CUSTOMER_UPDATE",
       "INQUIRY_READ",
+      "QUOTE_READ",
       "EQUIPMENT_CATEGORY_READ",
       "INVENTORY_MODEL_READ",
       "INSTRUMENT_READ",

@@ -3,11 +3,11 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { OnOffBadge, ToneBadge } from "@/features/super-admin/components/common/badges";
 import { ClickableRow } from "@/features/super-admin/components/common/clickable-row";
-import { Panel, PanelHeader } from "@/features/super-admin/components/common/layout-parts";
+import { ToggleSwitch } from "@/features/super-admin/components/common/form-parts";
+import { Panel, PanelHeader, SA_BUTTON, TableFrame } from "@/features/super-admin/components/common/layout-parts";
 import { ParameterFormDialog } from "@/features/super-admin/components/parameters/parameter-form-dialog";
 import { ParameterValue } from "@/features/super-admin/components/parameters/parameter-value";
 import { setParameterOrgEditableAction, testParameterGroupAction } from "@/features/super-admin/actions/parameters";
@@ -50,22 +50,21 @@ export function ParameterGroups({ groups, organization }: { groups: ParameterGro
   return (
     <>
       {groups.map((g) => (
-        <Panel key={g.id} className="mb-3">
+        <Panel key={g.id} className="mb-6">
           <PanelHeader
-            title={
-              <>
-                {g.name} <OnOffBadge on={g.enabled} />
-                {g.missingCount ? <ToneBadge tone="bad">{T.missing(g.missingCount)}</ToneBadge> : null}
-              </>
-            }
+            title={g.name}
             subtitle={g.description}
             actions={
-              <Button size="sm" variant="outline" disabled={testing} onClick={() => test(g.id)}>
-                {T.testConnection}
-              </Button>
+              <>
+                <OnOffBadge on={g.enabled} />
+                {g.missingCount ? <ToneBadge tone="bad">{T.missing(g.missingCount)}</ToneBadge> : null}
+                <Button variant="outline" className={SA_BUTTON.outline} disabled={testing} onClick={() => test(g.id)}>
+                  {T.testConnection}
+                </Button>
+              </>
             }
           />
-          <div className="px-2 pb-2">
+          <TableFrame className="[&_td]:py-4">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -84,22 +83,27 @@ export function ParameterGroups({ groups, organization }: { groups: ParameterGro
                 {g.items.map((p) => (
                   <ClickableRow key={p.key} onOpen={() => openEdit(p.key)} label={`${COPY.common.edit} ${p.label}`}>
                     <TableCell>
-                      <div className="font-medium">
+                      <div className="font-semibold text-brand-ink">
                         {p.label}
-                        {p.required ? <span className="font-normal text-muted-foreground"> *</span> : null}
+                        {p.required ? <span className="font-normal text-zinc-500"> *</span> : null}
                       </div>
-                      <div className="font-mono text-[11.5px] text-muted-foreground">{p.key}</div>
+                      <div className="mt-0.5 font-mono text-xs text-zinc-500">{p.key}</div>
                     </TableCell>
-                    <TableCell className="max-w-[420px]">
-                      <ParameterValue definition={p} value={displayValue(p)} />
-                      {p.missing ? <ToneBadge tone="bad" className="ml-1">{COPY.common.required}</ToneBadge> : null}
+                    <TableCell className="max-w-[420px] text-zinc-700">
+                      {p.missing ? (
+                        <ToneBadge tone="bad">
+                          {COPY.parameters.missingRequired}
+                        </ToneBadge>
+                      ) : (
+                        <ParameterValue definition={p} value={displayValue(p)} />
+                      )}
                     </TableCell>
                     <TableCell>
                       {organization ? (
                         p.source === "organization" ? (
                           <ToneBadge tone="brand">{organization.name}</ToneBadge>
                         ) : (
-                          <span className="text-[12.5px] text-muted-foreground">{COPY.common.platform}</span>
+                          <span className="text-zinc-500">{COPY.common.platform}</span>
                         )
                       ) : p.overriddenBy.length ? (
                         p.overriddenBy.map((code) => (
@@ -108,12 +112,12 @@ export function ParameterGroups({ groups, organization }: { groups: ParameterGro
                           </ToneBadge>
                         ))
                       ) : (
-                        <span className="text-muted-foreground">{COPY.common.none}</span>
+                        <span className="text-zinc-400">{COPY.common.none}</span>
                       )}
                     </TableCell>
                     {organization ? null : (
                       <TableCell onClick={(e) => e.stopPropagation()}>
-                        <Switch
+                        <ToggleSwitch
                           checked={p.orgEditable}
                           disabled={savingKey === p.key}
                           onCheckedChange={(checked) => setOrgEditable(p, checked)}
@@ -123,7 +127,7 @@ export function ParameterGroups({ groups, organization }: { groups: ParameterGro
                       </TableCell>
                     )}
                     <TableCell>
-                      <Button size="sm" variant="outline" onClick={() => openEdit(p.key)}>
+                      <Button variant="outline" className={SA_BUTTON.outline} onClick={() => openEdit(p.key)}>
                         {COPY.common.edit}
                       </Button>
                     </TableCell>
@@ -131,7 +135,7 @@ export function ParameterGroups({ groups, organization }: { groups: ParameterGro
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
         </Panel>
       ))}
 

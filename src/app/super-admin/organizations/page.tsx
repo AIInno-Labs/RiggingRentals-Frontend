@@ -1,6 +1,7 @@
 "use client";
 
 import { clientPage } from "@/lib/data/client-page";
+import { OrganizationsSkeleton } from "@/features/super-admin/components/common/skeletons";
 import { superAdminApi } from "@/features/super-admin/api";
 import { OrganizationsTable } from "@/features/super-admin/components/organizations/organizations-table";
 import { QUERY } from "@/features/super-admin/constants/routes";
@@ -24,4 +25,4 @@ async function OrganizationsPage({ searchParams }: PageProps<"/super-admin/organ
 }
 
 /** Loads in the browser: every backend call goes straight from the browser to the API. */
-export default clientPage(OrganizationsPage);
+export default clientPage(OrganizationsPage, { fallback: <OrganizationsSkeleton /> });

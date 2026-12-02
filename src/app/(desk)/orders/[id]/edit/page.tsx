@@ -5,6 +5,7 @@ import Link from "next/link";
 import { toDateInputValue } from "@/lib/format-date";
 import { asNumber } from "@/lib/values";
 import { listAssets, listCatalog, listClients } from "@/features/ops/api/rental-api";
+import { listCategories } from "@/features/ops/api/fleet-admin-api";
 import { getOrderDetail } from "@/features/ops/api/orders-api";
 import {
   OrderBuilderForm,
@@ -43,10 +44,11 @@ async function EditDraftOrderPage({
     pageNotFound();
   }
 
-  const [clients, models, assets] = await Promise.all([
+  const [clients, models, assets, categories] = await Promise.all([
     listClients(),
     listCatalog(),
     listAssets(),
+    listCategories().catch(() => []),
   ]);
   const catalog = models.filter((row) => row.is_active);
 
@@ -178,6 +180,7 @@ async function EditDraftOrderPage({
         </p>
       </div>
       <OrderBuilderForm
+        categories={categories.map((c) => c.name)}
         clients={clientOpts}
         catalog={catalogOpts}
         defaultClientId={o.client_id}

@@ -4,6 +4,7 @@ import { clientPage } from "@/lib/data/client-page";
 import { toDateInputValue } from "@/lib/format-date";
 import { asNumber } from "@/lib/values";
 import { listAssets, listCatalog, listClients } from "@/features/ops/api/rental-api";
+import { listCategories } from "@/features/ops/api/fleet-admin-api";
 import { getOrderDetail } from "@/features/ops/api/orders-api";
 import {
   OrderBuilderForm,
@@ -18,10 +19,11 @@ async function NewOrderPage({
 }) {
   const sp = await searchParams;
   const quoteId = sp.quote?.trim() ?? "";
-  const [clients, models, assets, existing] = await Promise.all([
+  const [clients, models, assets, categories, existing] = await Promise.all([
     listClients(),
     listCatalog(),
     listAssets(),
+    listCategories().catch(() => []),
     quoteId ? getOrderDetail(quoteId) : Promise.resolve(null),
   ]);
   const catalog = models.filter((row) => row.is_active);
@@ -128,6 +130,7 @@ async function NewOrderPage({
         </p>
       </div>
       <OrderBuilderForm
+        categories={categories.map((c) => c.name)}
         defaultClientId={defaultClientId}
         initial={initial}
         clients={clientOpts}

@@ -32,7 +32,17 @@ export function useUrlParams() {
 const SEARCH_DEBOUNCE_MS = 300;
 
 /** Search box that updates `?q=` shortly after typing stops. */
-export function UrlSearchInput({ placeholder, ariaLabel, className }: { placeholder: string; ariaLabel: string; className?: string }) {
+export function UrlSearchInput({
+  id,
+  placeholder,
+  ariaLabel,
+  className,
+}: {
+  id?: string;
+  placeholder: string;
+  ariaLabel: string;
+  className?: string;
+}) {
   const { params, update } = useUrlParams();
   const urlValue = params.get(QUERY.search) ?? "";
   const [value, setValue] = useState(urlValue);
@@ -54,6 +64,7 @@ export function UrlSearchInput({ placeholder, ariaLabel, className }: { placehol
 
   return (
     <Input
+      id={id}
       type="search"
       value={value}
       onChange={(e) => setValue(e.target.value)}
@@ -65,7 +76,7 @@ export function UrlSearchInput({ placeholder, ariaLabel, className }: { placehol
 }
 
 /** All / Active / Inactive select bound to `?status=`. */
-export function UrlStatusSelect() {
+export function UrlStatusSelect({ id, className }: { id?: string; className?: string } = {}) {
   const { params, update } = useUrlParams();
   const value = (params.get(QUERY.status) ?? "all") as StatusFilter;
   const options: [StatusFilter, string][] = [
@@ -75,6 +86,8 @@ export function UrlStatusSelect() {
   ];
   return (
     <NativeSelect
+      id={id}
+      className={className}
       aria-label={COPY.common.statusLabel}
       value={value}
       onChange={(e) => update({ [QUERY.status]: e.target.value === "all" ? null : e.target.value })}

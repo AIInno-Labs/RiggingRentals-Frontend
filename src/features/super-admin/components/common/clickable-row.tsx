@@ -11,11 +11,14 @@ import { cn } from "@/lib/utils";
 export function ClickableRow({
   onOpen,
   dimmed,
+  selected,
   label,
   children,
 }: {
   onOpen: () => void;
   dimmed?: boolean;
+  /** Highlights the row (the item shown in a side card). */
+  selected?: boolean;
   /** Accessible name, e.g. "Open Kenwick". */
   label: string;
   children: ReactNode;
@@ -26,6 +29,7 @@ export function ClickableRow({
     <TableRow
       tabIndex={0}
       aria-label={label}
+      aria-selected={selected || undefined}
       onClick={(e: MouseEvent) => {
         if (!fromControl(e.target)) onOpen();
       }}
@@ -38,6 +42,7 @@ export function ClickableRow({
       className={cn(
         "cursor-pointer border-zinc-200 focus-visible:bg-brand/[0.14] focus-visible:outline-none",
         dimmed && "[&>td]:opacity-55",
+        selected && "bg-[#fffbe0] hover:bg-[#fff7c2]",
       )}
     >
       {children}

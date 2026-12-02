@@ -1,6 +1,7 @@
 "use client";
 
 import { clientPage } from "@/lib/data/client-page";
+import { ScopedGroupsSkeleton } from "@/features/super-admin/components/common/skeletons";
 import { superAdminApi } from "@/features/super-admin/api";
 import { Panel, EmptyState, PageHeader } from "@/features/super-admin/components/common/layout-parts";
 import { ScopeBar } from "@/features/super-admin/components/common/scope-bar";
@@ -35,7 +36,7 @@ async function ParametersPage({ searchParams }: PageProps<"/super-admin/paramete
       ) : (
         <>
           {organization ? (
-            <p className="mb-3 text-[12.5px] text-muted-foreground">
+            <p className="mb-4 text-sm text-zinc-600">
               <b className="text-foreground">{organization.name}</b> {T.orgSummary(ownCount)}
               {organization.active ? null : T.inactiveOrg}
             </p>
@@ -48,4 +49,4 @@ async function ParametersPage({ searchParams }: PageProps<"/super-admin/paramete
 }
 
 /** Loads in the browser: every backend call goes straight from the browser to the API. */
-export default clientPage(ParametersPage);
+export default clientPage(ParametersPage, { fallback: <ScopedGroupsSkeleton /> });

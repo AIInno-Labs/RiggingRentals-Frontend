@@ -3,9 +3,10 @@
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PendingLabel } from "@/components/spinner";
 import { Input } from "@/components/ui/input";
 import { Field, FieldRow, FormError } from "@/features/super-admin/components/common/form-parts";
-import { Panel, PanelHeader } from "@/features/super-admin/components/common/layout-parts";
+import { Panel, PanelHeader, SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
 import { changePasswordAction, updateProfileAction } from "@/features/super-admin/actions/profile";
 import { COPY } from "@/features/super-admin/constants/copy";
 import type { SuperAdminProfile } from "@/features/super-admin/types";
@@ -13,7 +14,7 @@ import type { SuperAdminProfile } from "@/features/super-admin/types";
 const get = (fd: FormData, key: string) => String(fd.get(key) ?? "");
 
 function FormFooter({ children }: { children: React.ReactNode }) {
-  return <div className="flex justify-end gap-2 border-t border-zinc-200 bg-muted/50 px-4 py-3">{children}</div>;
+  return <div className="flex justify-end gap-2 px-6 pb-6">{children}</div>;
 }
 
 export function ProfileDetailsForm({ profile }: { profile: SuperAdminProfile }) {
@@ -23,7 +24,7 @@ export function ProfileDetailsForm({ profile }: { profile: SuperAdminProfile }) 
 
   return (
     <Panel>
-      <PanelHeader title={T.title} />
+      <PanelHeader title={T.title} subtitle={T.subtitle} />
       <form
         noValidate
         onSubmit={(e) => {
@@ -37,23 +38,23 @@ export function ProfileDetailsForm({ profile }: { profile: SuperAdminProfile }) 
           });
         }}
       >
-        <div className="p-4">
+        <div className="px-6 pt-1 pb-2">
           <FormError message={error} />
           <FieldRow>
             <Field label={T.name} htmlFor="profile-name" required>
-              <Input id="profile-name" name="name" defaultValue={profile.name} />
+              <Input className="h-11 bg-white px-3.5 text-[15px]" id="profile-name" name="name" defaultValue={profile.name} />
             </Field>
             <Field label={T.mobile} htmlFor="profile-mobile">
-              <Input id="profile-mobile" name="mobile" defaultValue={profile.mobile} placeholder={T.mobilePlaceholder} />
+              <Input className="h-11 bg-white px-3.5 text-[15px]" id="profile-mobile" name="mobile" defaultValue={profile.mobile} placeholder={T.mobilePlaceholder} />
             </Field>
           </FieldRow>
           <Field label={T.email} htmlFor="profile-email">
-            <Input id="profile-email" value={profile.email} disabled readOnly />
+            <Input className="h-11 bg-white px-3.5 text-[15px] disabled:bg-zinc-50 disabled:opacity-100" id="profile-email" value={profile.email} disabled readOnly />
           </Field>
         </div>
         <FormFooter>
-          <Button type="submit" disabled={pending}>
-            {T.submit}
+          <Button type="submit" disabled={pending} className={SA_BUTTON.dark}>
+            <PendingLabel pending={pending}>{T.submit}</PendingLabel>
           </Button>
         </FormFooter>
       </form>
@@ -69,7 +70,7 @@ export function ChangePasswordForm() {
 
   return (
     <Panel>
-      <PanelHeader title={T.title} />
+      <PanelHeader title={T.title} subtitle={T.subtitle} />
       <form
         ref={formRef}
         noValidate
@@ -89,30 +90,26 @@ export function ChangePasswordForm() {
           });
         }}
       >
-        <div className="p-4">
+        <div className="px-6 pt-1 pb-2">
           <FormError message={error} />
           <Field label={T.current} htmlFor="pw-current">
-            <Input id="pw-current" name="currentPassword" type="password" autoComplete="current-password" />
+            <Input className="h-11 bg-white px-3.5 text-[15px]" id="pw-current" name="currentPassword" type="password" autoComplete="current-password" />
           </Field>
           <FieldRow>
             <Field
-              label={
-                <>
-                  {T.new} <span className="font-normal text-muted-foreground">{T.newMin}</span>
-                </>
-              }
+              label={T.new}
               htmlFor="pw-new"
             >
-              <Input id="pw-new" name="newPassword" type="password" autoComplete="new-password" />
+              <Input className="h-11 bg-white px-3.5 text-[15px]" id="pw-new" name="newPassword" type="password" autoComplete="new-password" />
             </Field>
             <Field label={T.confirm} htmlFor="pw-confirm">
-              <Input id="pw-confirm" name="confirmPassword" type="password" autoComplete="new-password" />
+              <Input className="h-11 bg-white px-3.5 text-[15px]" id="pw-confirm" name="confirmPassword" type="password" autoComplete="new-password" />
             </Field>
           </FieldRow>
         </div>
         <FormFooter>
-          <Button type="submit" disabled={pending} className="bg-zinc-900 text-brand hover:bg-black">
-            {T.submit}
+          <Button type="submit" disabled={pending} className={SA_BUTTON.dark}>
+            <PendingLabel pending={pending}>{T.submit}</PendingLabel>
           </Button>
         </FormFooter>
       </form>

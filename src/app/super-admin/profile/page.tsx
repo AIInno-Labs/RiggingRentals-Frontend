@@ -1,6 +1,7 @@
 "use client";
 
 import { clientPage } from "@/lib/data/client-page";
+import { ProfileSkeleton } from "@/features/super-admin/components/common/skeletons";
 import { superAdminApi } from "@/features/super-admin/api";
 import { PageHeader } from "@/features/super-admin/components/common/layout-parts";
 import { ChangePasswordForm, ProfileDetailsForm } from "@/features/super-admin/components/profile/profile-forms";
@@ -12,12 +13,12 @@ async function ProfilePage() {
   return (
     <>
       <PageHeader title={COPY.profile.title} description={COPY.profile.description} />
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="grid content-start gap-3">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="grid content-start gap-6">
           <ProfileDetailsForm profile={profile} />
           <ChangePasswordForm />
         </div>
-        <div className="grid content-start gap-3">
+        <div className="grid content-start gap-6">
           <TwoStepCard enabled={profile.mfaEnabled} />
         </div>
       </div>
@@ -26,4 +27,4 @@ async function ProfilePage() {
 }
 
 /** Loads in the browser: every backend call goes straight from the browser to the API. */
-export default clientPage(ProfilePage);
+export default clientPage(ProfilePage, { fallback: <ProfileSkeleton /> });

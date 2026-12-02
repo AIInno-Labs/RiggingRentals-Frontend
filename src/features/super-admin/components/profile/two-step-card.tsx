@@ -3,10 +3,11 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PendingLabel } from "@/components/spinner";
 import { Input } from "@/components/ui/input";
-import { OnOffBadge, ToneBadge } from "@/features/super-admin/components/common/badges";
 import { Field, FormError } from "@/features/super-admin/components/common/form-parts";
-import { Panel, PanelHeader } from "@/features/super-admin/components/common/layout-parts";
+import { Panel, PanelHeader, SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
+import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/features/super-admin/components/common/overlays";
 import { confirmMfaAction, disableMfaAction, startMfaSetupAction } from "@/features/super-admin/actions/profile";
 import { COPY } from "@/features/super-admin/constants/copy";
@@ -50,15 +51,21 @@ export function TwoStepCard({ enabled }: { enabled: boolean }) {
 
   return (
     <Panel>
-      <PanelHeader title={T.title} actions={enabled ? <OnOffBadge on /> : <ToneBadge tone="warn">{COPY.common.off}</ToneBadge>} />
-      <div className="p-4">
+      <PanelHeader title={T.title} subtitle={T.subtitle} />
+      <div className="px-6 pb-6">
+        <div
+          className={cn(
+            "mb-5 flex items-center gap-4 rounded-xl px-5 py-4 text-[15px]",
+            enabled ? "bg-emerald-50 text-emerald-700" : "bg-orange-50 text-[#b54708]",
+          )}
+        >
+          <span className="shrink-0 font-semibold">{enabled ? COPY.common.on : COPY.common.off}</span>
+          <span>{enabled ? T.onBody : T.offBody}</span>
+        </div>
         {enabled ? (
-          <>
-            <p className="mb-3">{T.onBody}</p>
-            <Button variant="destructive" onClick={() => setConfirmingOff(true)}>
-              {T.turnOff}
-            </Button>
-          </>
+          <Button variant="outline" className={cn(SA_BUTTON.danger, "w-full")} onClick={() => setConfirmingOff(true)}>
+            {T.turnOff}
+          </Button>
         ) : setup ? (
           <form
             noValidate
@@ -68,31 +75,35 @@ export function TwoStepCard({ enabled }: { enabled: boolean }) {
             }}
           >
             <FormError message={error} />
-            <p className="mb-2.5 text-[12.5px]">{T.scanHint}</p>
+            <p className="mb-3 text-sm text-zinc-600">{T.scanHint}</p>
             <div className="flex flex-wrap items-center gap-3.5">
               <QrPlaceholder seed={setup.secret} />
               <div>
-                <div className="text-[12.5px] text-muted-foreground">{T.orEnterKey}</div>
+                <div className="text-[13px] text-zinc-500">{T.orEnterKey}</div>
                 <div className="font-mono break-all">{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</div>
               </div>
             </div>
-            <Field label={T.code} htmlFor="mfa-code" className="mt-3 max-w-[200px]">
-              <Input id="mfa-code" name="code" maxLength={6} inputMode="numeric" autoComplete="one-time-code" className="font-mono" autoFocus />
+            <Field label={T.code} htmlFor="mfa-code" className="mt-4 max-w-[200px]">
+              <Input id="mfa-code" name="code" maxLength={6} inputMode="numeric" autoComplete="one-time-code" className="h-11 font-mono" autoFocus />
             </Field>
             <div className="flex gap-2">
-              <Button type="button" variant="outline" onClick={() => setSetup(null)}>
+              <Button type="button" variant="outline" className={SA_BUTTON.outline} onClick={() => setSetup(null)}>
                 {COPY.common.cancel}
               </Button>
-              <Button type="submit" disabled={pending}>
-                {T.turnOn}
+              <Button type="submit" disabled={pending} className={cn(SA_BUTTON.dark, "flex-1")}>
+                <PendingLabel pending={pending}>{T.turnOn}</PendingLabel>
               </Button>
             </div>
           </form>
         ) : (
           <>
-            <p className="mb-3">{T.offBody}</p>
-            <Button disabled={pending} onClick={start}>
-              {T.start}
+            <ol className="mb-5 list-inside list-decimal space-y-0.5 text-[15px] text-zinc-700">
+              {T.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            <Button disabled={pending} onClick={start} className={cn(SA_BUTTON.dark, "w-full")}>
+              <PendingLabel pending={pending}>{T.start}</PendingLabel>
             </Button>
           </>
         )}

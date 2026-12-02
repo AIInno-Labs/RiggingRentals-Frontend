@@ -30,13 +30,15 @@ export type NavItem = {
   shortLabel: string;
   /** Key into the nav badge counts. */
   badgeKey?: "parameters";
+  /** Sidebar section the item is listed under. */
+  group: "platform" | "account";
 };
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  { href: SA_ROUTES.dashboard, label: "Home", shortLabel: "Home" },
-  { href: SA_ROUTES.organizations, label: "Organizations", shortLabel: "Orgs" },
-  { href: SA_ROUTES.privileges, label: "Privileges", shortLabel: "Privileges" },
-  { href: SA_ROUTES.parameters, label: "Parameters", shortLabel: "Parameters", badgeKey: "parameters" },
-  { href: SA_ROUTES.notifications, label: "Notifications", shortLabel: "Emails" },
-  { href: SA_ROUTES.profile, label: "My profile", shortLabel: "Profile" },
+  { href: SA_ROUTES.dashboard, label: "Overview", shortLabel: "Home", group: "platform" },
+  { href: SA_ROUTES.organizations, label: "Organizations", shortLabel: "Orgs", group: "platform" },
+  { href: SA_ROUTES.privileges, label: "Privileges", shortLabel: "Privileges", group: "platform" },
+  { href: SA_ROUTES.parameters, label: "Parameters", shortLabel: "Parameters", badgeKey: "parameters", group: "platform" },
+  { href: SA_ROUTES.notifications, label: "Notifications", shortLabel: "Emails", group: "platform" },
+  { href: SA_ROUTES.profile, label: "My profile", shortLabel: "Profile", group: "account" },
 ];
