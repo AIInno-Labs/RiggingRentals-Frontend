@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { Check } from "lucide-react";
 import { Switch as SwitchPrimitive } from "radix-ui";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -55,6 +56,7 @@ export function Segmented<T extends string>({
   name,
   ariaLabel,
   size = "default",
+  fullWidth,
 }: {
   options: { value: T; label: ReactNode }[];
   value: T;
@@ -63,6 +65,8 @@ export function Segmented<T extends string>({
   ariaLabel?: string;
   /** "lg" is the taller tab style used on the Super Admin pages. */
   size?: "default" | "lg";
+  /** Stretch across the container with equal-width tabs (for narrow panels; never scrolls). */
+  fullWidth?: boolean;
 }) {
   const lg = size === "lg";
   return (
@@ -71,7 +75,8 @@ export function Segmented<T extends string>({
         role="radiogroup"
         aria-label={ariaLabel}
         className={cn(
-          "inline-flex max-w-full items-center gap-0.5 overflow-x-auto bg-muted",
+          "max-w-full items-center gap-0.5 bg-muted [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          fullWidth ? "grid w-full auto-cols-fr grid-flow-col" : "inline-flex overflow-x-auto",
           lg ? "rounded-[10px] bg-zinc-100 p-1" : "rounded-lg p-[3px]",
         )}
       >
@@ -84,7 +89,7 @@ export function Segmented<T extends string>({
             onClick={() => onChange(o.value)}
             className={cn(
               "border border-transparent whitespace-nowrap transition-colors",
-              lg ? "h-8 rounded-lg px-3.5 text-sm" : "h-7 rounded-md px-2.5 text-[13.5px] font-medium",
+              lg ? cn("h-8 rounded-lg text-sm", fullWidth ? "min-w-0 truncate px-2" : "px-3.5") : "h-7 rounded-md px-2.5 text-[13.5px] font-medium",
               value === o.value
                 ? cn("bg-white text-foreground shadow-sm", lg && "font-semibold text-brand-ink")
                 : cn("text-muted-foreground hover:text-foreground", lg && "font-medium text-zinc-600"),
@@ -118,8 +123,8 @@ export function CheckTile({
   return (
     <label
       className={cn(
-        "flex cursor-pointer items-start gap-2 rounded-lg border bg-white px-2.5 py-2 transition-colors",
-        checked ? "border-brand/80 bg-brand/[0.08]" : "border-zinc-200 hover:border-border",
+        "flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition-colors",
+        checked ? "border-brand bg-[#fffbe0]" : "border-zinc-200 bg-white hover:bg-zinc-50",
       )}
     >
       <input
@@ -128,11 +133,17 @@ export function CheckTile({
         value={value}
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-[3px] size-[15px] accent-brand"
+        className="peer sr-only"
       />
-      <span>
-        <span className="font-medium">{title}</span>
-        {description ? <small className="block text-[11.5px] text-muted-foreground">{description}</small> : null}
+      <span
+        aria-hidden
+        className="mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-[5px] border border-zinc-300 bg-white text-brand transition-colors peer-checked:border-brand-ink peer-checked:bg-brand-ink peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"
+      >
+        <Check className="size-3" strokeWidth={3.5} />
+      </span>
+      <span className="min-w-0">
+        <span className="text-[15px] font-semibold text-brand-ink">{title}</span>
+        {description ? <small className="mt-0.5 block text-[13px] text-zinc-500">{description}</small> : null}
       </span>
     </label>
   );
@@ -150,6 +161,48 @@ export function ToggleSwitch({ className, ...props }: React.ComponentProps<typeo
     >
       <SwitchPrimitive.Thumb className="pointer-events-none block size-4 rounded-full bg-white shadow-sm transition-transform data-[state=checked]:translate-x-[18px] data-[state=checked]:bg-brand" />
     </SwitchPrimitive.Root>
+  );
+}
+
+/** Checkbox in the brand style: ink box with a yellow tick when checked. */
+export function BrandCheckbox({
+  checked,
+  onChange,
+  disabled,
+  label,
+  title,
+  className,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+  label: ReactNode;
+  title?: string;
+  className?: string;
+}) {
+  return (
+    <label
+      title={title}
+      className={cn(
+        "inline-flex cursor-pointer items-center gap-2.5 text-[15px] text-brand-ink select-none has-disabled:cursor-not-allowed has-disabled:opacity-60",
+        className,
+      )}
+    >
+      <input
+        type="checkbox"
+        className="peer sr-only"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span
+        aria-hidden
+        className="grid size-[18px] shrink-0 place-items-center rounded-[5px] border border-zinc-300 bg-white text-brand transition-colors peer-checked:border-brand-ink peer-checked:bg-brand-ink peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"
+      >
+        <Check className="size-3" strokeWidth={3.5} />
+      </span>
+      {label}
+    </label>
   );
 }
 

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
  * doesn't jump when the data arrives.
  */
 
-function Bone({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-md bg-zinc-200/80", className)} />;
+function Bone({ className, style }: { className?: string; style?: CSSProperties }) {
+  return <div style={style} className={cn("animate-pulse rounded-md bg-zinc-200/80", className)} />;
 }
 
 function Card({ className, children }: { className?: string; children: ReactNode }) {
@@ -206,6 +206,339 @@ export function ProfileSkeleton() {
           <Bone className="h-3.5 w-3/5" />
           <Bone className="h-10 w-full rounded-lg" />
         </Card>
+      </div>
+    </Loading>
+  );
+}
+
+/** Org Admin list pages (Users, Roles): eyebrow header with one action, then a table card. */
+export function ListPageSkeleton({ cols = 5, rows = 5 }: { cols?: number; rows?: number }) {
+  return (
+    <Loading>
+      <HeaderBones eyebrow actions={1} />
+      <Card className="pt-3">
+        <TableBones rows={rows} cols={cols} />
+      </Card>
+    </Loading>
+  );
+}
+
+/** Org Admin Parameters: eyebrow header, then setting cards with label + control rows. */
+export function SettingsPageSkeleton() {
+  return (
+    <Loading>
+      <HeaderBones eyebrow />
+      <div className="grid gap-6">
+        {[2, 3].map((rows, i) => (
+          <Card key={i} className="px-7 pt-6 pb-2">
+            <Bone className="mb-4 h-6 w-24" />
+            {Array.from({ length: rows }, (_, r) => (
+              <div key={r} className="flex flex-wrap items-center justify-between gap-4 border-t border-zinc-200 py-5">
+                <div className="grid gap-2">
+                  <Bone className="h-4 w-44" />
+                  <Bone className="h-3 w-28 bg-zinc-100" />
+                </div>
+                <Bone className="h-11 w-[min(440px,100%)] rounded-lg" />
+              </div>
+            ))}
+          </Card>
+        ))}
+      </div>
+    </Loading>
+  );
+}
+
+/** Desk command center: header with quick links, 5 KPI tiles, then a 2-column grid of cards. */
+export function CommandCenterSkeleton() {
+  const listCard = (rows: number) => (
+    <Card>
+      <PanelTitleBones />
+      <div className="grid gap-0 px-6 pb-4">
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="flex items-center gap-4 border-t border-zinc-100 py-4">
+            <Bone className="h-6 w-14 rounded-full" />
+            <div className="grid flex-1 gap-1.5">
+              <Bone className="h-4 w-3/5" />
+              <Bone className="h-3 w-2/5 bg-zinc-100" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+  return (
+    <Loading>
+      <HeaderBones eyebrow actions={4} />
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        {Array.from({ length: 5 }, (_, i) => (
+          <Card key={i} className="grid gap-3 p-6">
+            <Bone className="h-3 w-28" />
+            <Bone className="h-11 w-20" />
+            <Bone className="h-3.5 w-36 bg-zinc-100" />
+          </Card>
+        ))}
+      </div>
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        {listCard(5)}
+        <Card>
+          <PanelTitleBones />
+          <TableBones rows={4} cols={4} />
+        </Card>
+        <Card>
+          <PanelTitleBones />
+          <div className="flex h-56 items-end gap-6 px-6 pb-6">
+            {[45, 65, 35, 80, 55, 95].map((h, i) => (
+              <Bone key={i} className="flex-1 rounded-t-lg rounded-b-none" style={{ height: `${h}%` }} />
+            ))}
+          </div>
+        </Card>
+        <Card>
+          <PanelTitleBones />
+          <TableBones rows={4} cols={4} />
+        </Card>
+      </div>
+    </Loading>
+  );
+}
+
+/** Command center "People" card: stat tiles + role bars on the left, a list of users on the right. */
+export function TeamCardSkeleton() {
+  return (
+    <Loading>
+      <Card>
+        <div className="flex items-start justify-between gap-4 pr-6">
+          <PanelTitleBones />
+          <Bone className="mt-6 h-4 w-24" />
+        </div>
+        <div className="grid gap-6 px-6 pt-2 pb-6 xl:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+          <div className="grid content-start gap-5">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-2">
+              {Array.from({ length: 4 }, (_, i) => (
+                <div key={i} className="grid gap-2 rounded-xl border border-zinc-100 p-3.5">
+                  <Bone className="h-3 w-14 bg-zinc-100" />
+                  <Bone className="h-7 w-10" />
+                </div>
+              ))}
+            </div>
+            <div className="grid gap-3">
+              <Bone className="h-3 w-28" />
+              {[80, 55, 35, 20].map((w, i) => (
+                <div key={i} className="grid gap-1.5">
+                  <div className="flex justify-between">
+                    <Bone className="h-3.5 w-24" />
+                    <Bone className="h-3.5 w-6" />
+                  </div>
+                  <Bone className="h-2 rounded-full bg-zinc-100" style={{ width: `${w}%` }} />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div>
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="flex items-center gap-3 border-b border-zinc-100 py-3 last:border-0">
+                <Bone className="size-9 shrink-0 rounded-full" />
+                <div className="grid min-w-0 flex-1 gap-1.5">
+                  <Bone className="h-3.5 w-2/5" />
+                  <Bone className="h-3 w-3/5 bg-zinc-100" />
+                </div>
+                <Bone className="hidden h-6 w-20 rounded-full sm:block" />
+                <Bone className="h-6 w-16 rounded-full" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </Card>
+    </Loading>
+  );
+}
+
+/* ---------- sales pages ---------- */
+
+/** Enquiries: intake form card on the left, open-enquiry rows on the right. */
+export function EnquiriesSkeleton() {
+  return (
+    <Loading>
+      <HeaderBones actions={2} />
+      <div className="grid items-start gap-6 min-[1440px]:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
+        <Card className="hidden gap-5 p-7 min-[1440px]:grid">
+          <div className="grid gap-2">
+            <Bone className="h-7 w-44" />
+            <Bone className="h-3.5 w-56 bg-zinc-100" />
+          </div>
+          <Bone className="h-10 w-[min(340px,100%)] rounded-[10px]" />
+          {Array.from({ length: 5 }, (_, i) => (
+            <div key={i} className="grid gap-2">
+              <Bone className="h-3.5 w-24" />
+              <Bone className="h-11 w-full rounded-lg" />
+            </div>
+          ))}
+          <Bone className="h-12 w-full rounded-lg" />
+        </Card>
+        <Card>
+          <div className="flex items-start justify-between gap-4 px-7 pt-7">
+            <div className="grid gap-2">
+              <Bone className="h-7 w-48" />
+              <Bone className="h-3.5 w-72 bg-zinc-100" />
+            </div>
+            <Bone className="h-10 w-48 rounded-full" />
+          </div>
+          <div className="flex flex-wrap justify-between gap-3 px-7 py-5">
+            <Bone className="h-10 w-[min(420px,100%)] rounded-[10px]" />
+            <Bone className="h-10 w-64 rounded-lg" />
+          </div>
+          {Array.from({ length: 5 }, (_, i) => (
+            <div key={i} className="flex items-center gap-4 border-t border-zinc-100 px-7 py-5">
+              <Bone className="size-12 shrink-0 rounded-full" />
+              <div className="grid flex-1 gap-2">
+                <Bone className="h-4 w-40" />
+                <Bone className="h-3 w-32 bg-zinc-100" />
+                <Bone className="h-3 w-48 bg-zinc-100" />
+              </div>
+              <div className="hidden gap-2 md:grid">
+                <Bone className="h-1.5 w-36 rounded-full" />
+                <Bone className="h-3 w-28 bg-zinc-100" />
+              </div>
+              <Bone className="hidden h-7 w-20 md:block" />
+              <Bone className="h-10 w-[170px] rounded-lg" />
+              <Bone className="size-10 rounded-lg" />
+            </div>
+          ))}
+        </Card>
+      </div>
+    </Loading>
+  );
+}
+
+/** Orders: header with two buttons, then tabs + search and a table with paging. */
+export function OrdersSkeleton() {
+  return (
+    <Loading>
+      <HeaderBones actions={2} />
+      <Card>
+        <div className="flex flex-wrap items-end justify-between gap-4 px-7 pt-7 pb-5">
+          <Bone className="h-10 w-[min(620px,100%)] rounded-[10px]" />
+          <div className="grid w-full gap-2 sm:w-[360px]">
+            <Bone className="h-3.5 w-14" />
+            <Bone className="h-11 w-full rounded-lg" />
+          </div>
+        </div>
+        <TableBones rows={6} cols={7} />
+        <div className="flex justify-between px-7 pb-7">
+          <Bone className="h-4 w-28 bg-zinc-100" />
+          <div className="flex gap-2">
+            <Bone className="h-10 w-24 rounded-lg" />
+            <Bone className="h-10 w-20 rounded-lg" />
+          </div>
+        </div>
+      </Card>
+    </Loading>
+  );
+}
+
+/** Customers: three stat tiles, filters and a table. */
+export function CustomersSkeleton() {
+  return (
+    <Loading>
+      <HeaderBones actions={1} />
+      <div className="mb-6 grid gap-6 md:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <Card key={i} className="grid gap-3 px-7 py-6">
+            <Bone className="h-3 w-20" />
+            <Bone className="h-11 w-24" />
+            <Bone className="h-4 w-40 bg-zinc-100" />
+          </Card>
+        ))}
+      </div>
+      <Card>
+        <FilterBones />
+        <TableBones rows={6} cols={6} />
+      </Card>
+    </Loading>
+  );
+}
+
+/** Order / quote / customer record: main cards on the left, a side column of cards on the right. */
+export function TwoColumnSkeleton({ form }: { form?: boolean }) {
+  const card = (rows: number, key: number) => (
+    <Card key={key}>
+      <PanelTitleBones />
+      {form ? (
+        <div className="grid gap-4 px-6 pb-6 sm:grid-cols-2">
+          {Array.from({ length: rows }, (_, i) => (
+            <div key={i} className="grid gap-2">
+              <Bone className="h-3.5 w-24" />
+              <Bone className="h-11 w-full rounded-lg" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <TableBones rows={rows} cols={4} />
+      )}
+    </Card>
+  );
+  return (
+    <Loading>
+      <HeaderBones eyebrow={!form} actions={form ? 2 : 3} />
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="grid gap-6">
+          {card(4, 0)}
+          {card(3, 1)}
+        </div>
+        <div className="grid gap-6">
+          {[6, 3].map((rows, i) => (
+            <Card key={i} className="grid gap-4 p-7">
+              <Bone className="h-6 w-36" />
+              {Array.from({ length: rows }, (_, r) => (
+                <div key={r} className="grid grid-cols-[100px_1fr] gap-3">
+                  <Bone className="h-3.5 w-16 bg-zinc-100" />
+                  <Bone className="h-3.5 w-3/4" />
+                </div>
+              ))}
+            </Card>
+          ))}
+        </div>
+      </div>
+    </Loading>
+  );
+}
+
+/** Fleet availability: header with switch + dates, a day grid, then two list cards. */
+export function AvailabilitySkeleton() {
+  return (
+    <Loading>
+      <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+        <div className="grid gap-2.5">
+          <Bone className="h-9 w-64" />
+          <Bone className="h-4 w-80" />
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <Bone className="h-12 w-[200px] rounded-lg" />
+          <Bone className="h-12 w-[200px] rounded-lg" />
+          <Bone className="h-12 w-40 rounded-full" />
+        </div>
+      </div>
+      <Card className="mb-6 p-7">
+        <Bone className="mb-2 h-6 w-48" />
+        <Bone className="mb-6 h-3.5 w-80 bg-zinc-100" />
+        {Array.from({ length: 6 }, (_, r) => (
+          <div key={r} className="flex items-center gap-2 py-1">
+            <div className="grid w-56 shrink-0 gap-1.5">
+              <Bone className="h-4 w-40" />
+              <Bone className="h-3 w-16 bg-zinc-100" />
+            </div>
+            {Array.from({ length: 14 }, (_, c) => (
+              <Bone key={c} className="h-11 min-w-0 flex-1 rounded-lg bg-zinc-100" />
+            ))}
+          </div>
+        ))}
+      </Card>
+      <div className="grid gap-6 xl:grid-cols-2">
+        {[0, 1].map((i) => (
+          <Card key={i}>
+            <PanelTitleBones />
+            <TableBones rows={3} cols={3} />
+          </Card>
+        ))}
       </div>
     </Loading>
   );

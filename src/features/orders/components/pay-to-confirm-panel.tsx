@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
+import { SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
 
 export function PayToConfirmPanel({
   orderId,
@@ -22,7 +23,7 @@ export function PayToConfirmPanel({
   if (!paymentRequired) return null;
   if (paymentStatus === "paid" || paymentStatus === "held") {
     return (
-      <p className="rounded-lg border border-emerald-700/30 bg-emerald-700/10 px-3 py-2 text-sm">
+      <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
         Payment {paymentStatus}. Confirm unlocked
         {ref ? ` (${ref})` : ""}.
       </p>
@@ -30,17 +31,15 @@ export function PayToConfirmPanel({
   }
 
   return (
-    <div className="space-y-2 rounded-xl border border-[#f5d400]/40 bg-[#f5d400]/10 p-3">
+    <div className="space-y-3 rounded-2xl border border-brand/60 bg-[#fffbe0] p-5">
       <p className="text-sm font-semibold text-[#111111]">
         Non-credit customer. Pay or hold deposit before confirm
       </p>
-      <p className="text-xs text-muted-foreground">
-        Replaces “link to pay without credit”. Record card hold or deposit
-        reference to unlock Confirm.
-      </p>
+      <p className="text-[13px] text-zinc-600">Record the card hold or deposit reference to unlock Confirm.</p>
       <div className="grid gap-1">
-        <Label>Payment / hold reference</Label>
+        <Label className="font-medium text-brand-ink">Payment / hold reference</Label>
         <Input
+          className="h-10 rounded-lg bg-white"
           value={ref}
           onChange={(e) => setRef(e.target.value)}
           placeholder="Stripe link ref / EFT receipt / card auth"
@@ -48,7 +47,7 @@ export function PayToConfirmPanel({
       </div>
       <div className="flex flex-wrap gap-2">
         <Button
-          size="sm"
+          className={SA_BUTTON.dark}
           disabled={pending}
           onClick={() =>
             start(async () => {
@@ -65,8 +64,8 @@ export function PayToConfirmPanel({
           Mark deposit held
         </Button>
         <Button
-          size="sm"
           variant="outline"
+          className={SA_BUTTON.outline}
           disabled={pending}
           onClick={() =>
             start(async () => {

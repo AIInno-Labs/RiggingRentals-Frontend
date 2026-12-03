@@ -1,6 +1,7 @@
 "use client";
 
 import { clientPage, pageRedirect } from "@/lib/data/client-page";
+import { ListPageSkeleton } from "@/features/super-admin/components/common/skeletons";
 import { getCurrentProfile } from "@/features/rbac/get-current-profile";
 import { listAssignablePrivileges, listRoles, listUsers } from "@/features/ops/api/org-admin-api";
 import { RolesManager } from "@/features/org-admin/components/roles-manager";
@@ -21,4 +22,4 @@ async function OrganizationRolesPage() {
 }
 
 /** Loads in the browser: every backend call goes straight from the browser to the API. */
-export default clientPage(OrganizationRolesPage);
+export default clientPage(OrganizationRolesPage, { fallback: <ListPageSkeleton cols={5} rows={4} /> });

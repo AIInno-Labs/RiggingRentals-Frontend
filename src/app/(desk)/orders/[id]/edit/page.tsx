@@ -2,6 +2,7 @@
 
 import { clientPage, pageNotFound } from "@/lib/data/client-page";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { toDateInputValue } from "@/lib/format-date";
 import { asNumber } from "@/lib/values";
 import { listAssets, listCatalog, listClients } from "@/features/ops/api/rental-api";
@@ -12,6 +13,8 @@ import {
   type OrderBuilderInitial,
 } from "@/features/orders/components/order-builder-form";
 import { isNoiseClient } from "@/features/catalog/is-noise-client";
+import { termsLabel as termsOf } from "@/features/catalog/components/clients-directory";
+import { TwoColumnSkeleton } from "@/features/super-admin/components/common/skeletons";
 
 async function EditDraftOrderPage({
   params,
@@ -64,32 +67,28 @@ async function EditDraftOrderPage({
 
   const clientOpts = (clients ?? [])
     .map((c) => {
-      const row = c as {
-        id: string;
-        company_name: string;
-        contact_name: string;
-      };
+      const row = c;
       return {
         id: row.id,
         company_name: row.company_name,
         contact_name: row.contact_name,
         label: `${row.company_name}${row.contact_name ? ` (${row.contact_name})` : ""}`,
+        terms: termsOf(row),
+        on_stop: row.on_stop,
       };
     })
     .filter((c) => !isNoiseClient(c));
 
   if (!clientOpts.some((c) => c.id === o.client_id)) {
-    const raw = (clients ?? []).find(
-      (c) => (c as { id: string }).id === o.client_id,
-    ) as
-      | { id: string; company_name: string; contact_name: string }
-      | undefined;
+    const raw = (clients ?? []).find((c) => c.id === o.client_id);
     if (raw) {
       clientOpts.unshift({
         id: raw.id,
         company_name: raw.company_name,
         contact_name: raw.contact_name,
         label: `${raw.company_name}${raw.contact_name ? ` (${raw.contact_name})` : ""}`,
+        terms: termsOf(raw),
+        on_stop: raw.on_stop,
       });
     }
   }
@@ -165,30 +164,24 @@ async function EditDraftOrderPage({
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-4">
-      <div>
-        <p className="text-sm">
-          <Link href={`/orders/${id}`} className="brand-link">
-            ← Back to {o.order_number}
-          </Link>
-        </p>
-        <h2 className="font-display text-2xl font-semibold">
-          Edit draft {o.order_number}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Update kit, quantities, and notes before confirm.
-        </p>
-      </div>
+    <>
+      <Link
+        href={`/orders/${id}`}
+        className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-zinc-500 hover:text-brand-ink"
+      >
+        <ArrowLeft className="size-4" /> Back to {o.order_number}
+      </Link>
       <OrderBuilderForm
         categories={categories.map((c) => c.name)}
         clients={clientOpts}
         catalog={catalogOpts}
         defaultClientId={o.client_id}
         initial={initial}
+        title={`Edit ${o.order_number}`}
       />
-    </div>
+    </>
   );
 }
 
 /** Loads in the browser: every backend call goes straight from the browser to the API. */
-export default clientPage(EditDraftOrderPage);
+export default clientPage(EditDraftOrderPage, { fallback: <TwoColumnSkeleton form /> });

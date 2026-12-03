@@ -4,6 +4,9 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { FollowUpItem } from "@/features/dashboard/get-follow-ups";
 import type { OpsAlert } from "@/features/dashboard/get-fleet-kpis";
+import { ChevronRight } from "lucide-react";
+import { ToneBadge, type Tone } from "@/features/super-admin/components/common/badges";
+import { EmptyState, Panel, PanelHeader } from "@/features/super-admin/components/common/layout-parts";
 import { cn } from "@/lib/utils";
 
 type ActionItem = {
@@ -16,13 +19,6 @@ type ActionItem = {
   cta: string;
 };
 
-const SEVERITY_PILL: Record<ActionItem["severity"], string> = {
-  critical: "border-[#b42318]/40 bg-[#b42318] text-white",
-  high: "border-[#f5d400]/50 bg-[#f5d400] text-[#111111]",
-  medium: "border-[#71717a]/40 bg-[#f4f4f5] text-[#3f3f46]",
-  low: "border-[#d4d4d8] bg-white text-[#52525b]",
-};
-
 const TABS: { id: ActionItem["tab"]; label: string }[] = [
   { id: "all", label: "All" },
   { id: "certs", label: "Certs" },
@@ -32,7 +28,7 @@ const TABS: { id: ActionItem["tab"]; label: string }[] = [
   { id: "sales", label: "Sales" },
 ];
 
-const VISIBLE_CAP = 8;
+const VISIBLE_CAP = 6;
 
 function tabForAlert(a: OpsAlert): ActionItem["tab"] {
   const t = `${a.title} ${a.detail}`.toLowerCase();
@@ -169,102 +165,75 @@ export function OpsAttentionQueue({
   const handoff = HANDOFF[tab];
 
   return (
-    <section
-      id="needs-you"
-      className="anim-rise steel-panel scroll-mt-4 rounded-2xl p-4 md:p-5"
-    >
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="font-display text-xl font-semibold">Needs you</h3>
-          <p className="text-sm text-muted-foreground">
-            Cert watch 30d · follow-ups 7d. One action per row.
-          </p>
-        </div>
-        <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-[#111111] px-2 text-sm font-semibold tabular-nums text-[#f5d400]">
-          {items.length}
-        </span>
-      </div>
-
-      <div className="mb-3 flex flex-wrap gap-1">
-        {TABS.map((t) => (
+    <Panel className="flex flex-col">
+      <PanelHeader
+        title="Needs attention"
+        subtitle={`What needs a person today · ${items.length} open`}
+        actions={
+          <Link href={handoff.href} prefetch className="text-[15px] font-semibold text-brand-ink underline-offset-4 hover:underline">
+            Open queue
+          </Link>
+        }
+      />
+      <div className="flex flex-wrap gap-1.5 px-6 pb-3">
+        {TABS.filter((t) => t.id === "all" || counts[t.id] > 0).map((t) => (
           <button
             key={t.id}
             type="button"
+            aria-pressed={tab === t.id}
             onClick={() => setTab(t.id)}
             className={cn(
-              "rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors",
-              tab === t.id
-                ? "bg-[#111111] text-[#f5d400]"
-                : "bg-[#f4f4f5] text-muted-foreground hover:bg-[#e4e4e7] hover:text-foreground",
+              "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors",
+              tab === t.id ? "bg-brand-ink text-brand" : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-brand-ink",
             )}
           >
             {t.label}
-            <span className="ml-1 tabular-nums opacity-80">
-              {counts[t.id]}
-            </span>
+            <span className="tabular-nums opacity-75">{counts[t.id]}</span>
           </button>
         ))}
       </div>
 
       {filtered.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-[#d4d4d8] px-3 py-8 text-center text-sm text-muted-foreground">
-          Nothing in this queue. Check{" "}
-          <Link href="/billing" className="brand-link font-medium">
-            Billing
-          </Link>{" "}
-          or{" "}
-          <Link href="/workshop" className="brand-link font-medium">
-            Workshop
-          </Link>
-          .
-        </p>
+        <div className="px-6 pb-6">
+          <EmptyState>Nothing needs you here right now.</EmptyState>
+        </div>
       ) : (
-        <>
-          <ul className="divide-y divide-[#e4e4e7] rounded-xl border border-[#e4e4e7] bg-white">
-            {visible.map((item) => (
+        <ul className="mx-6 mb-4 divide-y divide-zinc-200 border-t border-zinc-200">
+          {visible.map((item) => {
+            const pill = pillFor(item);
+            return (
               <li key={item.id}>
-                <div className="flex flex-wrap items-center gap-3 px-3 py-2.5 sm:flex-nowrap">
+                <Link href={item.href} prefetch className="group flex items-center gap-4 py-4 transition-colors hover:bg-zinc-50">
+                  <ToneBadge tone={pill.tone} className="m-0 shrink-0">
+                    {pill.label}
+                  </ToneBadge>
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium leading-snug">{item.title}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {item.detail}
-                    </p>
+                    <p className="truncate text-[15px] font-semibold text-brand-ink">{item.title}</p>
+                    <p className="mt-0.5 truncate text-[13px] text-zinc-500">{item.detail}</p>
                   </div>
-                  <span
-                    className={cn(
-                      "shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
-                      SEVERITY_PILL[item.severity],
-                    )}
-                  >
-                    {item.severity}
-                  </span>
-                  <Link
-                    href={item.href}
-                    prefetch
-                    className="inline-flex h-9 w-[7.5rem] shrink-0 items-center justify-center rounded-lg bg-[#111111] px-2 text-xs font-semibold text-[#f5d400] transition-colors hover:bg-black"
-                  >
-                    {item.cta}
-                  </Link>
-                </div>
+                  <ChevronRight aria-hidden className="size-4 shrink-0 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-ink" />
+                </Link>
               </li>
-            ))}
-          </ul>
-          {filtered.length > VISIBLE_CAP || tab !== "all" ? (
-            <p className="mt-3 text-center text-sm text-muted-foreground">
-              {filtered.length > VISIBLE_CAP
-                ? `Showing ${VISIBLE_CAP} of ${filtered.length}. `
-                : null}
-              <Link
-                href={handoff.href}
-                prefetch
-                className="brand-link font-medium"
-              >
-                View all in {handoff.label}
-              </Link>
-            </p>
-          ) : null}
-        </>
+            );
+          })}
+        </ul>
       )}
-    </section>
+      {filtered.length > VISIBLE_CAP ? (
+        <p className="px-6 pb-5 text-[13px] text-zinc-500">
+          Showing {VISIBLE_CAP} of {filtered.length} ·{" "}
+          <Link href={handoff.href} prefetch className="font-semibold text-brand-ink underline-offset-4 hover:underline">
+            View all in {handoff.label}
+          </Link>
+        </p>
+      ) : null}
+    </Panel>
   );
+}
+
+/** Row pill: how urgent it is, or what kind of job it is. */
+function pillFor(item: ActionItem): { label: string; tone: Tone } {
+  if (item.severity === "critical") return { label: "Now", tone: "bad" };
+  if (item.tab === "logistics") return { label: "Logistics", tone: "brand" };
+  if (item.severity === "high") return { label: "Soon", tone: "warn" };
+  return { label: "Later", tone: "neutral" };
 }

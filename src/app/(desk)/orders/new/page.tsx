@@ -3,7 +3,11 @@
 import { clientPage } from "@/lib/data/client-page";
 import { toDateInputValue } from "@/lib/format-date";
 import { asNumber } from "@/lib/values";
-import { listAssets, listCatalog, listClients } from "@/features/ops/api/rental-api";
+import {
+  listAssets,
+  listCatalog,
+  listClients,
+} from "@/features/ops/api/rental-api";
 import { listCategories } from "@/features/ops/api/fleet-admin-api";
 import { getOrderDetail } from "@/features/ops/api/orders-api";
 import {
@@ -11,11 +15,24 @@ import {
   type OrderBuilderInitial,
 } from "@/features/orders/components/order-builder-form";
 import { isNoiseClient } from "@/features/catalog/is-noise-client";
+import { termsLabel as termsOf } from "@/features/catalog/components/clients-directory";
+import { TwoColumnSkeleton } from "@/features/super-admin/components/common/skeletons";
+
+/** YYYY-MM-DD from the URL (e.g. Availability's "Start a quote for these dates"). */
+function isDay(value: string | undefined): value is string {
+  return !!value && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
 
 async function NewOrderPage({
   searchParams,
 }: {
-  searchParams: Promise<{ client?: string; quote?: string }>;
+  searchParams: Promise<{
+    client?: string;
+    quote?: string;
+    start?: string;
+    end?: string;
+    model?: string;
+  }>;
 }) {
   const sp = await searchParams;
   const quoteId = sp.quote?.trim() ?? "";
@@ -41,16 +58,14 @@ async function NewOrderPage({
   const seenLabels = new Set<string>();
   const clientOpts = (clients ?? [])
     .map((c) => {
-      const row = c as {
-        id: string;
-        company_name: string;
-        contact_name: string;
-      };
+      const row = c;
       return {
         id: row.id,
         company_name: row.company_name,
         contact_name: row.contact_name,
         label: `${row.company_name}${row.contact_name ? ` (${row.contact_name})` : ""}`,
+        terms: termsOf(row),
+        on_stop: row.on_stop,
       };
     })
     .filter((c) => !isNoiseClient(c))
@@ -66,21 +81,16 @@ async function NewOrderPage({
   const opened = existing?.order.status === "draft" ? existing : null;
   const defaultClientId = opened?.order.client_id || sp.client?.trim() || "";
   // Guarantee convert→quote prefill even if label-dedupe dropped the row
-  if (
-    defaultClientId &&
-    !clientOpts.some((c) => c.id === defaultClientId)
-  ) {
-    const raw = (clients ?? []).find(
-      (c) => (c as { id: string }).id === defaultClientId,
-    ) as
-      | { id: string; company_name: string; contact_name: string }
-      | undefined;
+  if (defaultClientId && !clientOpts.some((c) => c.id === defaultClientId)) {
+    const raw = (clients ?? []).find((c) => c.id === defaultClientId);
     if (raw) {
       clientOpts.unshift({
         id: raw.id,
         company_name: raw.company_name,
         contact_name: raw.contact_name,
         label: `${raw.company_name}${raw.contact_name ? ` (${raw.contact_name})` : ""}`,
+        terms: termsOf(raw),
+        on_stop: raw.on_stop,
       });
     }
   }
@@ -119,45 +129,41 @@ async function NewOrderPage({
     : undefined;
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-4">
-      <div>
-        <h2 className="font-display text-2xl font-semibold">
-          {initial ? `Quote ${initial.orderNumber}` : "New quote"}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Pick client and dates, add kit, save. Confirm from Orders to send to
-          workshop.
-        </p>
-      </div>
-      <OrderBuilderForm
-        categories={categories.map((c) => c.name)}
-        defaultClientId={defaultClientId}
-        initial={initial}
-        clients={clientOpts}
-        catalog={(catalog ?? []).map((c) => {
-          const row = c as {
-            id: string;
-            sku: string;
-            name: string;
-            category: string;
-            daily_rate: number;
-            weekly_rate: number;
-            monthly_rate: number;
-          };
-          return {
-            id: row.id,
-            label: `${row.sku} — ${row.name}`,
-            category: row.category ?? "",
-            daily_rate: asNumber(row.daily_rate),
-            weekly_rate: asNumber(row.weekly_rate),
-            monthly_rate: asNumber(row.monthly_rate),
-            available_count: availByCatalog.get(row.id) ?? 0,
-          };
-        })}
-      />
-    </div>
+    <OrderBuilderForm
+      defaultStart={isDay(sp.start) ? sp.start : ""}
+      defaultEnd={
+        isDay(sp.end) && (!isDay(sp.start) || sp.end >= sp.start) ? sp.end : ""
+      }
+      defaultModelId={sp.model?.trim() ?? ""}
+      categories={categories.map((c) => c.name)}
+      defaultClientId={defaultClientId}
+      initial={initial}
+      clients={clientOpts}
+      catalog={(catalog ?? []).map((c) => {
+        const row = c as {
+          id: string;
+          sku: string;
+          name: string;
+          category: string;
+          daily_rate: number;
+          weekly_rate: number;
+          monthly_rate: number;
+        };
+        return {
+          id: row.id,
+          label: `${row.sku} — ${row.name}`,
+          category: row.category ?? "",
+          daily_rate: asNumber(row.daily_rate),
+          weekly_rate: asNumber(row.weekly_rate),
+          monthly_rate: asNumber(row.monthly_rate),
+          available_count: availByCatalog.get(row.id) ?? 0,
+        };
+      })}
+    />
   );
 }
 
 /** Loads in the browser: every backend call goes straight from the browser to the API. */
-export default clientPage(NewOrderPage);
+export default clientPage(NewOrderPage, {
+  fallback: <TwoColumnSkeleton form />,
+});

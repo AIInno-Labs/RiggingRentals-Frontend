@@ -1,6 +1,7 @@
 "use client";
 
 import { clientPage, pageRedirect } from "@/lib/data/client-page";
+import { SettingsPageSkeleton } from "@/features/super-admin/components/common/skeletons";
 import { getCurrentProfile } from "@/features/rbac/get-current-profile";
 import { listOrgParameters, type OrgParameter } from "@/features/ops/api/org-admin-api";
 import { OrgParameters, type OrgParameterView } from "@/features/org-admin/components/org-parameters";
@@ -44,4 +45,4 @@ async function OrganizationParametersPage() {
 }
 
 /** Loads in the browser: every backend call goes straight from the browser to the API. */
-export default clientPage(OrganizationParametersPage);
+export default clientPage(OrganizationParametersPage, { fallback: <SettingsPageSkeleton /> });

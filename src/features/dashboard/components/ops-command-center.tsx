@@ -1,13 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { DonutChart } from "@/components/donut-chart";
-import type {
-  DonutSliceData,
-  OpsAlert,
-  RecentOrder,
-} from "@/features/dashboard/get-fleet-kpis";
+import type { DonutSliceData, OpsAlert, RecentOrder } from "@/features/dashboard/get-fleet-kpis";
 import type { FollowUpItem } from "@/features/dashboard/get-follow-ups";
 import type { OpsAnalytics } from "@/features/dashboard/get-ops-analytics";
 import type { HirePressureRow } from "@/features/dashboard/get-hire-pressure";
@@ -18,7 +16,11 @@ import { BrandScatterChart } from "@/features/dashboard/components/charts/brand-
 import { ChartLegend } from "@/features/dashboard/components/charts/chart-legend";
 import { RankedBarList } from "@/features/dashboard/components/charts/ranked-bar-list";
 import { CHART } from "@/features/dashboard/components/charts/theme";
-import { StatusPill } from "@/components/status-pill";
+import { ToneBadge, type Tone } from "@/features/super-admin/components/common/badges";
+import { EmptyState, Note, PageHeader, Panel, PanelHeader, SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
+import { listRoles, listUsers, type OrgRole, type OrgUser } from "@/features/ops/api/org-admin-api";
+import { TeamCardSkeleton } from "@/features/super-admin/components/common/skeletons";
+import { useDataVersion } from "@/lib/data/refresh";
 import { cn } from "@/lib/utils";
 
 const FLEET_HREF: Record<string, string> = {
@@ -152,7 +154,13 @@ function fillLastShopOpenWeeks(
   return out;
 }
 
-function PulseTile({
+/* ---------- building blocks ---------- */
+
+const LINK = "text-[15px] font-semibold text-brand-ink underline-offset-4 hover:underline";
+const TH = "h-10 px-2 text-left text-[11px] font-semibold tracking-[0.08em] whitespace-nowrap text-zinc-500 uppercase";
+const TD = "px-2 py-3.5 text-sm";
+
+function KpiTile({
   label,
   value,
   hint,
@@ -169,67 +177,124 @@ function PulseTile({
     <Link
       href={href}
       prefetch
-      className={cn(
-        "group rounded-2xl border bg-white p-3 transition-all hover:-translate-y-0.5 hover:border-[#f5d400]/70 hover:shadow-md sm:p-4",
-        tone === "alert" && "border-[#b42318]/30",
-        tone === "warn" && "border-[#f5d400]/50",
-        tone === "default" && "border-[#e4e4e7]",
-      )}
+      className="anim-rise group rounded-2xl border border-zinc-200 bg-white p-6 shadow-[0_4px_16px_rgba(17,17,17,0.05)] transition-all hover:-translate-y-0.5 hover:border-brand hover:shadow-md"
     >
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-1 font-display text-3xl font-semibold tabular-nums tracking-tight">
+      <p className="text-xs font-semibold tracking-[0.08em] text-zinc-500 uppercase">{label}</p>
+      <p
+        className={cn(
+          "mt-3 font-display text-[44px] leading-none font-semibold tracking-tight text-brand-ink tabular-nums",
+          tone === "alert" && "text-[#b42318]",
+          tone === "warn" && "text-[#b54708]",
+        )}
+      >
         {value}
       </p>
-      <p className="mt-1 text-xs text-muted-foreground group-hover:text-foreground">
-        {hint}
-      </p>
+      <p className="mt-3 text-sm text-zinc-600 group-hover:text-brand-ink">{hint}</p>
     </Link>
   );
 }
 
-function ChartCard({
+/** Card with a title, optional subtitle and a link to the full screen. */
+function DashCard({
   title,
   subtitle,
-  children,
   href,
-  kpi,
+  linkLabel,
+  children,
+  className,
 }: {
   title: string;
-  subtitle: string;
-  children: ReactNode;
+  subtitle?: string;
   href?: string;
-  kpi?: string;
+  linkLabel?: string;
+  children: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="anim-rise steel-panel flex flex-col rounded-2xl p-4">
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h4 className="font-display text-lg font-semibold">{title}</h4>
-            {kpi ? (
-              <span className="text-sm font-semibold tabular-nums text-foreground">
-                {kpi}
-              </span>
-            ) : null}
-          </div>
-          <p className="text-xs text-muted-foreground">{subtitle}</p>
-        </div>
-        {href ? (
-          <Link
-            href={href}
-            prefetch
-            className="brand-link shrink-0 text-xs font-medium"
-          >
-            Open
-          </Link>
-        ) : null}
-      </div>
-      {children}
+    <Panel className={cn("flex flex-col", className)}>
+      <PanelHeader
+        title={title}
+        subtitle={subtitle}
+        actions={
+          href ? (
+            <Link href={href} prefetch className={LINK}>
+              {linkLabel ?? "Open"}
+            </Link>
+          ) : null
+        }
+      />
+      <div className="flex-1 px-6 pb-6">{children}</div>
+    </Panel>
+  );
+}
+
+function SectionHeading({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <div className="mt-10 mb-5">
+      <h3 className="font-display text-[28px] leading-tight font-semibold tracking-tight text-brand-ink">{title}</h3>
+      <p className="mt-1 text-[15px] text-zinc-600">{subtitle}</p>
     </div>
   );
 }
+
+/** Six-week revenue bars: dark bars, the current week in yellow. */
+function WeekBars({ weeks }: { weeks: { week_start: string; dateLabel: string; total: number }[] }) {
+  const max = Math.max(1, ...weeks.map((w) => w.total));
+  return (
+    <div className="flex h-56 items-end gap-3 sm:gap-6">
+      {weeks.map((w, i) => {
+        const current = i === weeks.length - 1;
+        const pct = w.total > 0 ? Math.max(6, Math.round((w.total / max) * 100)) : 2;
+        return (
+          <div key={w.week_start} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
+            <span className="text-xs font-semibold text-brand-ink tabular-nums opacity-0 transition-opacity group-hover:opacity-100">
+              {money(w.total)}
+            </span>
+            <div
+              title={`${w.dateLabel}: ${money(w.total)}`}
+              className={cn("w-full max-w-14 rounded-t-lg transition-opacity", current ? "bg-brand" : "bg-zinc-700 group-hover:bg-brand-ink")}
+              style={{ height: `${pct}%` }}
+            />
+            <span className="text-[13px] whitespace-nowrap text-zinc-500">{w.dateLabel}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const ORDER_STATUS: Record<string, { label: string; tone: Tone }> = {
+  draft: { label: "Draft", tone: "neutral" },
+  quoted: { label: "Quoted", tone: "neutral" },
+  confirmed: { label: "Confirmed", tone: "ok" },
+  pre_pick: { label: "Picking", tone: "brand" },
+  dispatched: { label: "On hire", tone: "brand" },
+  on_hire: { label: "On hire", tone: "brand" },
+  off_rent_pending: { label: "Off-hire due", tone: "warn" },
+  returned: { label: "Returned", tone: "neutral" },
+  invoiced: { label: "Invoiced", tone: "ok" },
+  cancelled: { label: "Cancelled", tone: "off" },
+  on_stop: { label: "On stop", tone: "bad" },
+};
+
+function OrderStatus({ status }: { status: string }) {
+  const known = ORDER_STATUS[status.toLowerCase()];
+  const label = known?.label ?? status.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+  return (
+    <ToneBadge tone={known?.tone ?? "neutral"} className="m-0">
+      {label}
+    </ToneBadge>
+  );
+}
+
+function daysBadgeTone(days: number): Tone {
+  if (days >= 15) return "bad";
+  if (days >= 8) return "dark";
+  if (days >= 4) return "brand";
+  return "neutral";
+}
+
+/* ---------- page ---------- */
 
 export function OpsCommandCenter({
   analytics,
@@ -239,6 +304,7 @@ export function OpsCommandCenter({
   pipelineDonut,
   recentOrders,
   hirePressure,
+  currentUserId,
 }: {
   analytics: OpsAnalytics;
   alerts: OpsAlert[];
@@ -247,652 +313,510 @@ export function OpsCommandCenter({
   pipelineDonut: DonutSliceData[];
   recentOrders: RecentOrder[];
   hirePressure: HirePressureRow[];
+  currentUserId?: string;
 }) {
   const { pulse } = analytics;
-  const arTone =
-    pulse.arAtRisk > 0 ? "alert" : pulse.draftInvoices > 0 ? "warn" : "default";
-  const criticalTone = pulse.criticalBlockers > 0 ? "alert" : "default";
-  const shopTone = pulse.shopStuck7d > 0 ? "warn" : "default";
+  const today = new Date().toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "short" });
 
-  const maxBilled = Math.max(1, ...analytics.topClients.map((c) => c.billed));
   const topCustomers = analytics.topClients.slice(0, 6);
+  const maxBilled = Math.max(1, ...topCustomers.map((c) => c.billed));
   const topCustomersTotal = topCustomers.reduce((s, c) => s + c.billed, 0);
   const revenueWeeks = fillLastRevenueWeeks(analytics.revenueByWeek, 6);
   const revenue6w = revenueWeeks.reduce((s, w) => s + w.total, 0);
-  const revenueRangeLabel =
-    revenueWeeks.length > 0
-      ? `last 6 weeks · ${revenueWeeks[0]!.dateLabel} → ${revenueWeeks[revenueWeeks.length - 1]!.dateLabel}`
-      : "last 6 weeks";
   const invoiceTotal = analytics.invoiceStatus.reduce((s, r) => s + r.value, 0);
   const shopOpenWeeks = fillLastShopOpenWeeks(analytics.shopOpenedByWeek, 4);
   const shopTotal = shopOpenWeeks.reduce((s, w) => s + w.count, 0);
-  const shopRangeLabel =
-    shopOpenWeeks.length > 0
-      ? `last 4 weeks · ${shopOpenWeeks[0]!.dateLabel} → ${shopOpenWeeks[shopOpenWeeks.length - 1]!.dateLabel}`
-      : "last 4 weeks";
-  const shopAgingSample = analytics.shopAgingRows.slice(0, 5);
-  const scatterTop = [...analytics.demandScatter]
-    .sort((a, b) => b.x - a.x)
-    .slice(0, 5);
+  const scatterTop = [...analytics.demandScatter].sort((a, b) => b.x - a.x).slice(0, 5);
+  const equipmentRevenue = analytics.revenueByCategory.reduce((s, c) => s + c.size, 0);
   const pressureShort = hirePressure.filter((r) => r.shortfall > 0).length;
   const fromDay = new Date();
   const toDay = new Date();
   toDay.setUTCDate(toDay.getUTCDate() + 13);
   const pressureHref = `/availability?from=${fromDay.toISOString().slice(0, 10)}&to=${toDay.toISOString().slice(0, 10)}`;
 
+  const quickLinks: [string, string][] = [
+    ["/pipeline", "Orders"],
+    ["/workshop", "Workshop"],
+    ["/logistics", "Logistics"],
+    ["/billing", "Billing"],
+    ["/users", "Users"],
+  ];
+
   return (
-    <div className="space-y-5">
+    <div>
+      <PageHeader
+        eyebrow={`Today · ${today}`}
+        title="Command center"
+        description="See blockers first. Trends below help you decide where to push."
+        actions={quickLinks.map(([href, label]) => (
+          <Button key={href} asChild variant="outline" className={SA_BUTTON.outline}>
+            <Link href={href} prefetch>
+              {label}
+            </Link>
+          </Button>
+        ))}
+      />
+
       {analytics.loadError ? (
-        <p
-          className="rounded-lg border border-amber-500/40 bg-amber-50 px-3 py-2 text-sm text-amber-950"
-          role="status"
-        >
-          Live analytics could not load. Charts below may be empty. Refresh to
-          retry.
-        </p>
+        <Note className="mb-6 text-sm">Live analytics could not load, so some charts below may be empty. Refresh to try again.</Note>
       ) : null}
-      <section className="anim-rise steel-panel rounded-2xl p-4 md:p-5">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-sm font-medium text-muted-foreground">Today</p>
-            <h2 className="font-display text-3xl font-semibold tracking-tight">
-              Command center
-            </h2>
-            <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-              See blockers first. Trends below help you decide where to push.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 text-sm">
-            <Link href="/pipeline" prefetch className="brand-link font-medium">
-              Orders
-            </Link>
-            <span className="text-muted-foreground">·</span>
-            <Link href="/workshop" prefetch className="brand-link font-medium">
-              Workshop
-            </Link>
-            <span className="text-muted-foreground">·</span>
-            <Link href="/logistics" prefetch className="brand-link font-medium">
-              Logistics
-            </Link>
-            <span className="text-muted-foreground">·</span>
-            <Link href="/billing" prefetch className="brand-link font-medium">
-              Billing
-            </Link>
-          </div>
-        </div>
 
-        <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
-          <PulseTile
-            label="Critical blockers"
-            value={String(pulse.criticalBlockers)}
-            hint="Expired certificates. Open catalog"
-            href="/catalog?cert=expired"
-            tone={criticalTone}
-          />
-          <PulseTile
-            label="Shop stuck 7d+"
-            value={String(pulse.shopStuck7d)}
-            hint="Shop stuck 7 day plus"
-            href="/workshop/repairs?aging=7d"
-            tone={shopTone}
-          />
-          <PulseTile
-            label="AR at risk"
-            value={String(pulse.arAtRisk)}
-            hint="Approved unpaid past due"
-            href="/billing?stage=overdue"
-            tone={arTone}
-          />
-          <PulseTile
-            label="Fleet on hire"
-            value={String(pulse.fleetOnHire)}
-            hint={`${pulse.utilizationPct}% util · ${pulse.available} free`}
-            href="/catalog?status=on_hire"
-          />
-          <PulseTile
-            label="Orders open"
-            value={String(pulse.pipelineOpen)}
-            hint="Draft quotes + returned awaiting invoice"
-            href="/pipeline"
-          />
-        </div>
-      </section>
+      {/* ---- Pulse ---- */}
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <KpiTile
+          label="Critical blockers"
+          value={String(pulse.criticalBlockers)}
+          hint="Expired certificates"
+          href="/catalog?cert=expired"
+          tone={pulse.criticalBlockers > 0 ? "alert" : "default"}
+        />
+        <KpiTile
+          label="Shop stuck 7d+"
+          value={String(pulse.shopStuck7d)}
+          hint="Repair bay over a week"
+          href="/workshop/repairs?aging=7d"
+          tone={pulse.shopStuck7d > 0 ? "warn" : "default"}
+        />
+        <KpiTile
+          label="AR at risk"
+          value={String(pulse.arAtRisk)}
+          hint={pulse.draftInvoices > 0 ? `Past due · ${pulse.draftInvoices} drafts waiting` : "Approved, unpaid, past due"}
+          href="/billing?stage=overdue"
+          tone={pulse.arAtRisk > 0 ? "alert" : "default"}
+        />
+        <KpiTile
+          label="Fleet on hire"
+          value={`${pulse.utilizationPct}%`}
+          hint={`${pulse.fleetOnHire} of ${pulse.totalAssets} out · ${pulse.available} free`}
+          href="/catalog?status=on_hire"
+        />
+        <KpiTile label="Orders open" value={String(pulse.pipelineOpen)} hint="Draft quotes + returned to invoice" href="/pipeline" />
+      </div>
 
-      <section className="space-y-3">
-        <div>
-          <h3 className="font-display text-xl font-semibold">Insights</h3>
-          <p className="text-sm text-muted-foreground">
-            Fleet, cash, demand, and shop stuck 7 day plus. Click through to act.
-          </p>
-        </div>
+      {/* ---- Today ---- */}
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <OpsAttentionQueue alerts={alerts} followUps={followUps} />
 
-        <div className="grid gap-3 lg:grid-cols-2">
-          <DonutChart
-            title="Fleet composition"
-            subtitle={`${pulse.totalAssets} active assets`}
-            slices={fleetDonut}
-            hrefByKey={FLEET_HREF}
-          />
-          <DonutChart
-            title="Hire pipeline"
-            subtitle="Quotes through invoiced"
-            slices={pipelineDonut}
-            hrefByKey={PIPELINE_HREF}
-          />
-
-          <ChartCard
-            title="Billed revenue"
-            subtitle={`Approved invoices · ${revenueRangeLabel} · AUD`}
-            href="/billing"
-            kpi={money(revenue6w)}
-          >
-            <BrandBarChart
-              data={revenueWeeks.map((w) => ({
-                label: w.label,
-                total: w.total,
-                period: w.dateLabel,
-              }))}
-              xKey="label"
-              yKey="total"
-              formatY={(n) =>
-                n >= 1000 ? `$${(n / 1000).toFixed(n % 1000 === 0 ? 0 : 1)}k` : `$${n}`
-              }
-              footerNote={`Week 1 = ${revenueWeeks[0]?.dateLabel ?? "—"} (oldest) · Week ${revenueWeeks.length} = ${revenueWeeks[revenueWeeks.length - 1]?.dateLabel ?? "—"} (current) · Y = AUD billed`}
-            />
-          </ChartCard>
-
-          <ChartCard
-            title="Invoice mix"
-            subtitle="Draft · unpaid · paid"
-            href="/billing"
-            kpi={`${invoiceTotal} invoices`}
-          >
-            <BrandPieChart data={analytics.invoiceStatus} />
-            <ChartLegend
-              items={analytics.invoiceStatus.map((s, i) => ({
-                color: CHART.palette[i % CHART.palette.length]!,
-                label: s.name,
-                value: s.value,
-              }))}
-            />
-          </ChartCard>
-
-          <ChartCard
-            title="Demand vs downtime"
-            subtitle="Each dot = equipment type · hire pressure vs shop load"
-            href="/workshop/repairs"
-          >
-            <BrandScatterChart data={analytics.demandScatter} />
-            <p className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
-              Right = more hire days (90d). Up = more open shop days. Larger
-              dots = more assets on that type.
-            </p>
-            {scatterTop.length > 0 ? (
-              <div className="mt-2 overflow-x-auto rounded-lg border border-[#e4e4e7]">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b bg-[#fafafa] text-[10px] uppercase tracking-wide text-muted-foreground">
-                      <th className="px-2 py-1.5 font-medium">SKU / type</th>
-                      <th className="px-2 py-1.5 font-medium">Hire days</th>
-                      <th className="px-2 py-1.5 font-medium">Down days</th>
-                      <th className="px-2 py-1.5 font-medium">Assets</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {scatterTop.map((p) => (
-                      <tr
-                        key={p.name}
-                        className="border-b border-[#f4f4f5] last:border-0"
-                      >
-                        <td className="max-w-[10rem] truncate px-2 py-1.5 font-medium">
-                          {p.name}
-                        </td>
-                        <td className="px-2 py-1.5 tabular-nums">{p.x}</td>
-                        <td className="px-2 py-1.5 tabular-nums">{p.y}</td>
-                        <td className="px-2 py-1.5 tabular-nums">
-                          {p.z ?? "—"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
-          </ChartCard>
-
-          <ChartCard
-            title="Shop aging"
-            subtitle={`Open work orders · when they were raised · ${shopRangeLabel}`}
-            href="/workshop/repairs"
-            kpi={`${shopTotal} open`}
-          >
-            <BrandBarChart
-              horizontal
-              data={[...shopOpenWeeks].reverse().map((w) => ({
-                label: w.label,
-                open: Number(w.count) || 0,
-                period: w.dateLabel,
-              }))}
-              xKey="label"
-              yKey="open"
-              yAxisWidth={72}
-              formatY={(n) => String(Number.isFinite(n) ? n : 0)}
-              footerNote={`Week 1 = ${shopOpenWeeks[0]?.dateLabel ?? "—"} (oldest) · Week ${shopOpenWeeks.length} = ${shopOpenWeeks[shopOpenWeeks.length - 1]?.dateLabel ?? "—"} (current) · bar length = items waiting pickup from client that week`}
-            />
-            {shopAgingSample.length > 0 ? (
-              <div className="mt-3 overflow-x-auto rounded-lg border border-[#e4e4e7]">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b bg-[#fafafa] text-[10px] uppercase tracking-wide text-muted-foreground">
-                      <th className="px-2 py-1.5 font-medium">RRP #</th>
-                      <th className="px-2 py-1.5 font-medium">Opened</th>
-                      <th className="px-2 py-1.5 font-medium">Days open</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {shopAgingSample.map((r) => (
-                      <tr
-                        key={r.id}
-                        className="border-b border-[#f4f4f5] last:border-0"
-                      >
-                        <td className="max-w-[8rem] truncate px-2 py-1.5 font-medium">
-                          {r.serial_number}
-                        </td>
-                        <td className="px-2 py-1.5 tabular-nums text-muted-foreground">
-                          {openedOnFromDaysOpen(r.days_open)}
-                        </td>
-                        <td className="px-2 py-1.5 tabular-nums">{r.days_open}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
-          </ChartCard>
-
-          <ChartCard
-            title="Top customers"
-            subtitle="Highest billed · last 90 days · AUD"
-            href="/clients"
-            kpi={money(topCustomersTotal)}
-          >
-            {topCustomers.length === 0 ? (
-              <p className="flex h-40 items-center justify-center rounded-xl border border-dashed border-[#d4d4d8] text-sm text-muted-foreground">
-                No approved billing in the last 90 days.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {topCustomers[0] ? (
-                  <Link
-                    href="/clients"
-                    prefetch
-                    className="block rounded-xl border border-[#f5d400]/70 bg-[linear-gradient(135deg,#fffef5_0%,#ffffff_55%)] px-3 py-3 transition-colors hover:border-[#f5d400]"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#71717a]">
-                          #1 · Highest revenue
-                        </p>
-                        <p className="mt-1 truncate font-display text-xl font-semibold tracking-tight text-[#111111]">
-                          {topCustomers[0].name}
-                        </p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {topCustomers[0].orders} order
-                          {topCustomers[0].orders === 1 ? "" : "s"} · last 90
-                          days
-                        </p>
-                      </div>
-                      <p className="shrink-0 font-display text-2xl font-semibold tabular-nums tracking-tight text-[#111111]">
-                        {money(topCustomers[0].billed)}
-                      </p>
-                    </div>
-                    <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-[#f4f4f5]">
-                      <span className="block h-full w-full rounded-full bg-[#f5d400]" />
-                    </div>
-                  </Link>
-                ) : null}
-                <ol className="space-y-2.5">
-                  {topCustomers.slice(1).map((c, idx) => {
-                    const rank = idx + 2;
-                    const pct = Math.max(
-                      6,
-                      Math.round((c.billed / maxBilled) * 100),
-                    );
+        <DashCard
+          title="Hire pressure"
+          subtitle={`Peak booked vs yard capacity · next 14 days${pressureShort ? ` · ${pressureShort} short` : ""}`}
+          href={pressureHref}
+          linkLabel="Availability"
+        >
+          {hirePressure.length === 0 ? (
+            <EmptyState>No overlapping hires in the next 14 days.</EmptyState>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-zinc-200">
+                    <th className={TH}>Model</th>
+                    <th className={cn(TH, "text-right")}>Fleet</th>
+                    <th className={cn(TH, "text-right")}>Capacity</th>
+                    <th className={cn(TH, "text-right")}>Peak</th>
+                    <th className={cn(TH, "text-right")}>Short</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {hirePressure.map((r) => {
+                    const tight = r.shortfall <= 0 && r.capacity > 0 && r.peak_booked >= r.capacity;
                     return (
-                      <li key={c.id}>
-                        <Link
-                          href="/clients"
-                          prefetch
-                          className="block rounded-lg px-1 py-0.5 transition-colors hover:bg-[#fafafa]"
-                        >
-                          <div className="mb-1 flex items-baseline justify-between gap-2">
-                            <div className="flex min-w-0 items-baseline gap-2">
-                              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#111111] text-[10px] font-semibold text-[#f5d400]">
-                                {rank}
-                              </span>
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-medium text-foreground">
-                                  {c.name}
-                                </p>
-                                <p className="text-[11px] text-muted-foreground">
-                                  {c.orders} order
-                                  {c.orders === 1 ? "" : "s"}
-                                </p>
-                              </div>
-                            </div>
-                            <p className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
-                              {money(c.billed)}
-                            </p>
-                          </div>
-                          <div className="h-2 overflow-hidden rounded-full bg-[#f4f4f5]">
-                            <span
-                              className="block h-full rounded-full bg-[#f5d400]"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </Link>
-                      </li>
+                      <tr key={r.catalog_id} className="border-b border-zinc-200 last:border-0">
+                        <td className={TD}>
+                          <Link href={pressureHref} prefetch className="block min-w-0 hover:underline">
+                            <span className="mr-2 font-semibold text-brand-ink">{r.sku}</span>
+                            <span className="text-zinc-700">{r.name}</span>
+                          </Link>
+                        </td>
+                        <td className={cn(TD, "text-right text-zinc-700 tabular-nums")}>{r.fleet}</td>
+                        <td className={cn(TD, "text-right text-zinc-700 tabular-nums")}>{r.capacity}</td>
+                        <td className={cn(TD, "text-right text-zinc-700 tabular-nums")}>{r.peak_booked}</td>
+                        <td className={cn(TD, "text-right")}>
+                          {r.shortfall > 0 ? (
+                            <ToneBadge tone="bad" className="m-0 tabular-nums">
+                              −{r.shortfall}
+                            </ToneBadge>
+                          ) : tight ? (
+                            <ToneBadge tone="warn" className="m-0">
+                              Tight
+                            </ToneBadge>
+                          ) : (
+                            <ToneBadge tone="ok" className="m-0">
+                              OK
+                            </ToneBadge>
+                          )}
+                        </td>
+                      </tr>
                     );
                   })}
-                </ol>
-                <p className="text-[11px] leading-snug text-muted-foreground">
-                  Ranked by approved invoice total · top {topCustomers.length}{" "}
-                  customers
-                </p>
-              </div>
-            )}
-          </ChartCard>
-
-          <ChartCard
-            title="Revenue by equipment"
-            subtitle="Approved rental lines · 90 days · AUD"
-            href="/catalog"
-            kpi={money(
-              analytics.revenueByCategory.reduce((s, c) => s + c.size, 0),
-            )}
-          >
-            <RankedBarList
-              items={analytics.revenueByCategory.slice(0, 8).map((c, i) => ({
-                id: `${c.name}-${i}`,
-                name: c.name,
-                value: c.size,
-                valueLabel: money(c.size),
-                href: "/catalog",
-              }))}
-              emptyMessage="No rental revenue in the last 90 days"
-            />
-          </ChartCard>
-        </div>
-
-        <div className="grid gap-3 lg:grid-cols-2">
-          <div className="anim-rise steel-panel rounded-2xl p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <h4 className="font-display text-lg font-semibold">
-                  High-demand equipment
-                </h4>
-                <p className="text-xs text-muted-foreground">
-                  Hire days · last 90 days
-                </p>
-              </div>
-              <Link
-                href="/catalog"
-                prefetch
-                className="brand-link text-xs font-medium"
-              >
-                Catalog
-              </Link>
+                </tbody>
+              </table>
             </div>
-            {analytics.topEquipment.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[#d4d4d8] px-3 py-6 text-center text-sm text-muted-foreground">
-                No dispatches in the last 90 days.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b text-xs uppercase tracking-wide text-muted-foreground">
-                      <th className="pb-2 font-medium">SKU</th>
-                      <th className="pb-2 font-medium">Days</th>
-                      <th className="pb-2 font-medium">Hires</th>
-                      <th className="pb-2 text-right font-medium">Rev</th>
+          )}
+        </DashCard>
+
+        <DashCard title="Revenue by week" subtitle={`Invoiced, last 6 weeks · ${money(revenue6w)} total`} href="/billing" linkLabel="Billing">
+          <WeekBars weeks={revenueWeeks} />
+        </DashCard>
+
+        <DashCard title="Recent orders" subtitle="Latest quotes and hires" href="/pipeline" linkLabel="All orders">
+          {recentOrders.length === 0 ? (
+            <EmptyState>No recent order activity.</EmptyState>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-zinc-200">
+                    <th className={TH}>Order</th>
+                    <th className={TH}>Client</th>
+                    <th className={TH}>Site</th>
+                    <th className={TH}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentOrders.slice(0, 5).map((o) => (
+                    <tr key={o.id} className="border-b border-zinc-200 last:border-0">
+                      <td className={TD}>
+                        <Link href={`/orders/${o.id}`} prefetch className="font-semibold text-brand-ink tabular-nums hover:underline">
+                          {o.order_number}
+                        </Link>
+                      </td>
+                      <td className={cn(TD, "text-zinc-700")}>{o.company_name || "—"}</td>
+                      <td className={cn(TD, "text-zinc-600")}>{o.jobsite_name || "—"}</td>
+                      <td className={TD}>
+                        <OrderStatus status={o.status} />
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {analytics.topEquipment.map((e) => (
-                      <tr
-                        key={e.id}
-                        className="border-b border-[#f4f4f5] last:border-0"
-                      >
-                        <td className="py-2">
-                          <Link
-                            href="/catalog"
-                            className="font-medium hover:underline"
-                          >
-                            {e.sku}
-                          </Link>
-                          <p className="text-xs text-muted-foreground">
-                            {e.name}
-                          </p>
-                        </td>
-                        <td className="py-2 tabular-nums">{e.hire_days}</td>
-                        <td className="py-2 tabular-nums">{e.hire_events}</td>
-                        <td className="py-2 text-right tabular-nums">
-                          {money(e.revenue)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          <div className="anim-rise steel-panel flex flex-col rounded-2xl p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <h4 className="font-display text-lg font-semibold">
-                  Stuck in workshop
-                </h4>
-                <p className="text-xs text-muted-foreground">
-                  Oldest items waiting pickup from client first
-                </p>
-              </div>
-              <Link
-                href="/workshop/repairs"
-                prefetch
-                className="brand-link text-xs font-medium"
-              >
-                Repair bay
-              </Link>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            {analytics.shopAgingRows.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[#d4d4d8] px-3 py-6 text-center text-sm text-muted-foreground">
-                Shop clear. No items waiting pickup from client.
-              </p>
-            ) : (
-              <>
-                <ul className="max-h-64 divide-y divide-[#e4e4e7] overflow-y-auto rounded-xl border border-[#e4e4e7]">
-                  {analytics.shopAgingRows.slice(0, 5).map((r) => (
-                    <li
-                      key={r.id}
-                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium">
-                          <span className="text-xs text-muted-foreground font-normal">RRP</span>{" "}
-                          {r.serial_number}{" "}
-                          <span className="text-muted-foreground">
-                            · {r.sku}
+          )}
+        </DashCard>
+      </div>
+
+      {/* ---- Insights ---- */}
+      <SectionHeading title="Insights" subtitle="Fleet, cash, demand and the workshop. Click any card to act on it." />
+
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <DashCard title="Fleet composition" subtitle={`${pulse.totalAssets} active assets by status`} href="/catalog" linkLabel="Catalog">
+          <DonutChart slices={fleetDonut} hrefByKey={FLEET_HREF} totalLabel="assets" />
+        </DashCard>
+
+        <DashCard title="Hire pipeline" subtitle="Quotes through to invoiced" href="/pipeline" linkLabel="Orders">
+          <DonutChart slices={pipelineDonut} hrefByKey={PIPELINE_HREF} totalLabel="orders" />
+        </DashCard>
+
+        <DashCard title="Invoice mix" subtitle={`Draft · unpaid · paid · ${invoiceTotal} invoices`} href="/billing" linkLabel="Billing">
+          <BrandPieChart data={analytics.invoiceStatus} />
+          <ChartLegend
+            items={analytics.invoiceStatus.map((s, i) => ({
+              color: CHART.palette[i % CHART.palette.length]!,
+              label: s.name,
+              value: s.value,
+            }))}
+          />
+        </DashCard>
+
+        <DashCard title="Top customers" subtitle={`Highest billed · last 90 days · ${money(topCustomersTotal)}`} href="/clients" linkLabel="Customers">
+          {topCustomers.length === 0 ? (
+            <EmptyState>No approved billing in the last 90 days.</EmptyState>
+          ) : (
+            <ol className="grid gap-3">
+              {topCustomers.map((c, idx) => {
+                const pct = Math.max(6, Math.round((c.billed / maxBilled) * 100));
+                return (
+                  <li key={c.id}>
+                    <Link href="/clients" prefetch className="block rounded-xl px-2 py-1.5 transition-colors hover:bg-zinc-50">
+                      <div className="mb-1.5 flex items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className={cn(
+                              "grid size-6 shrink-0 place-items-center rounded-md text-xs font-semibold",
+                              idx === 0 ? "bg-brand text-brand-ink" : "bg-brand-ink text-brand",
+                            )}
+                          >
+                            {idx + 1}
                           </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-[15px] font-semibold text-brand-ink">{c.name}</p>
+                            <p className="text-[13px] text-zinc-500">
+                              {c.orders} order{c.orders === 1 ? "" : "s"}
+                            </p>
+                          </div>
+                        </div>
+                        <p className="shrink-0 text-[15px] font-semibold text-brand-ink tabular-nums">{money(c.billed)}</p>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-zinc-100">
+                        <span className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
+                      </div>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </DashCard>
+
+        <DashCard
+          title="Revenue by equipment"
+          subtitle={`Approved rental lines · 90 days · ${money(equipmentRevenue)}`}
+          href="/catalog"
+          linkLabel="Catalog"
+        >
+          <RankedBarList
+            items={analytics.revenueByCategory.slice(0, 8).map((c, i) => ({
+              id: `${c.name}-${i}`,
+              name: c.name,
+              value: c.size,
+              valueLabel: money(c.size),
+              href: "/catalog",
+            }))}
+            emptyMessage="No rental revenue in the last 90 days"
+          />
+        </DashCard>
+
+        <DashCard title="High-demand equipment" subtitle="Hire days · last 90 days" href="/catalog" linkLabel="Catalog">
+          {analytics.topEquipment.length === 0 ? (
+            <EmptyState>No dispatches in the last 90 days.</EmptyState>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-zinc-200">
+                    <th className={TH}>Model</th>
+                    <th className={cn(TH, "text-right")}>Days</th>
+                    <th className={cn(TH, "text-right")}>Hires</th>
+                    <th className={cn(TH, "text-right")}>Revenue</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {analytics.topEquipment.map((e) => (
+                    <tr key={e.id} className="border-b border-zinc-200 last:border-0">
+                      <td className={TD}>
+                        <Link href="/catalog" className="font-semibold text-brand-ink hover:underline">
+                          {e.sku}
+                        </Link>
+                        <p className="text-[13px] text-zinc-500">{e.name}</p>
+                      </td>
+                      <td className={cn(TD, "text-right tabular-nums")}>{e.hire_days}</td>
+                      <td className={cn(TD, "text-right tabular-nums")}>{e.hire_events}</td>
+                      <td className={cn(TD, "text-right font-semibold text-brand-ink tabular-nums")}>{money(e.revenue)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </DashCard>
+
+        <DashCard
+          title="Shop aging"
+          subtitle={`Open work orders by week raised · ${shopTotal} open`}
+          href="/workshop/repairs"
+          linkLabel="Repair bay"
+        >
+          <BrandBarChart
+            horizontal
+            data={[...shopOpenWeeks].reverse().map((w) => ({
+              label: w.dateLabel,
+              open: Number(w.count) || 0,
+              period: w.dateLabel,
+            }))}
+            xKey="label"
+            yKey="open"
+            yAxisWidth={72}
+            formatY={(n) => String(Number.isFinite(n) ? n : 0)}
+            footerNote="Week the work order was raised · bar length = items still open"
+          />
+        </DashCard>
+
+        <DashCard title="Stuck in workshop" subtitle="Oldest items waiting first" href="/workshop/repairs" linkLabel="Repair bay">
+          {analytics.shopAgingRows.length === 0 ? (
+            <EmptyState>Shop clear. Nothing is waiting.</EmptyState>
+          ) : (
+            <>
+              <ul className="divide-y divide-zinc-200 border-t border-zinc-200">
+                {analytics.shopAgingRows.slice(0, 5).map((r) => (
+                  <li key={r.id}>
+                    <Link href={r.href} prefetch className="group flex items-center gap-4 py-3.5 transition-colors hover:bg-zinc-50">
+                      <ToneBadge tone={daysBadgeTone(r.days_open)} className="m-0 w-12 shrink-0 justify-center tabular-nums">
+                        {r.days_open}d
+                      </ToneBadge>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[15px] font-semibold text-brand-ink">
+                          RRP {r.serial_number} <span className="font-normal text-zinc-500">· {r.sku}</span>
                         </p>
-                        <p className="truncate text-xs text-muted-foreground">
+                        <p className="truncate text-[13px] text-zinc-500">
                           {r.title} · opened {openedOnFromDaysOpen(r.days_open)}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={cn(
-                            "rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums",
-                            r.days_open >= 15
-                              ? "bg-[#b42318] text-white"
-                              : r.days_open >= 8
-                                ? "bg-[#111111] text-[#f5d400]"
-                                : r.days_open >= 4
-                                  ? "bg-[#f5d400] text-[#111111]"
-                                  : "bg-[#f4f4f5] text-[#52525b]",
-                          )}
-                        >
-                          {r.days_open}d
-                        </span>
-                        <Link
-                          href={r.href}
-                          prefetch
-                          className="inline-flex h-8 w-14 items-center justify-center rounded-lg bg-[#111111] text-xs font-semibold text-[#f5d400] hover:bg-black"
-                        >
-                          Open
-                        </Link>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                {analytics.shopAgingRows.length > 5 ? (
-                  <p className="mt-2 text-center text-xs text-muted-foreground">
-                    Showing 5 of {analytics.shopAgingRows.length}.{" "}
-                    <Link
-                      href="/workshop/repairs"
-                      className="brand-link font-medium"
-                    >
-                      View all in Repair bay
-                    </Link>
-                  </p>
-                ) : null}
-              </>
-            )}
-          </div>
-
-          <div className="anim-rise steel-panel flex flex-col rounded-2xl p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <h4 className="font-display text-lg font-semibold">
-                  Latest movements
-                </h4>
-                <p className="text-xs text-muted-foreground">
-                  Recent order updates
-                </p>
-              </div>
-              <Link
-                href="/pipeline"
-                prefetch
-                className="brand-link text-xs font-medium"
-              >
-                Orders
-              </Link>
-            </div>
-            {recentOrders.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[#d4d4d8] px-3 py-6 text-center text-sm text-muted-foreground">
-                No recent order activity.
-              </p>
-            ) : (
-              <ul className="max-h-64 divide-y divide-[#e4e4e7] overflow-y-auto">
-                {recentOrders.slice(0, 4).map((o) => (
-                  <li key={o.id}>
-                    <Link
-                      href={`/orders/${o.id}`}
-                      prefetch
-                      className="flex items-center justify-between gap-3 py-2.5 transition-colors hover:bg-[#fafafa]"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium tabular-nums">
-                          {o.order_number}
-                        </p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {o.company_name}
-                          {o.jobsite_name ? ` · ${o.jobsite_name}` : ""}
-                        </p>
-                      </div>
-                      <StatusPill status={o.status} />
+                      <ChevronRight aria-hidden className="size-4 shrink-0 text-zinc-400 group-hover:text-brand-ink" />
                     </Link>
                   </li>
                 ))}
               </ul>
+              {analytics.shopAgingRows.length > 5 ? (
+                <p className="mt-3 text-[13px] text-zinc-500">
+                  Showing 5 of {analytics.shopAgingRows.length} ·{" "}
+                  <Link href="/workshop/repairs" className="font-semibold text-brand-ink underline-offset-4 hover:underline">
+                    View all in Repair bay
+                  </Link>
+                </p>
+              ) : null}
+            </>
+          )}
+        </DashCard>
+
+        <DashCard
+          title="Demand vs downtime"
+          subtitle="Each dot is an equipment type · hire demand vs shop load"
+          href="/workshop/repairs"
+          linkLabel="Repair bay"
+          className="xl:col-span-2"
+        >
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start">
+            <div>
+              <BrandScatterChart data={analytics.demandScatter} />
+              <p className="mt-2 text-[13px] text-zinc-500">
+                Right = more hire days (90d). Up = more open shop days. Bigger dots = more assets of that type.
+              </p>
+            </div>
+            {scatterTop.length > 0 ? (
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-zinc-200">
+                    <th className={TH}>Type</th>
+                    <th className={cn(TH, "text-right")}>Hire days</th>
+                    <th className={cn(TH, "text-right")}>Down days</th>
+                    <th className={cn(TH, "text-right")}>Assets</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {scatterTop.map((p) => (
+                    <tr key={p.name} className="border-b border-zinc-200 last:border-0">
+                      <td className={cn(TD, "max-w-48 truncate font-semibold text-brand-ink")}>{p.name}</td>
+                      <td className={cn(TD, "text-right tabular-nums")}>{p.x}</td>
+                      <td className={cn(TD, "text-right tabular-nums")}>{p.y}</td>
+                      <td className={cn(TD, "text-right tabular-nums")}>{p.z ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <EmptyState>No demand data yet.</EmptyState>
             )}
           </div>
+        </DashCard>
+      </div>
 
-          <div className="anim-rise steel-panel flex flex-col rounded-2xl p-4">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <h4 className="font-display text-lg font-semibold">
-                  Next 14 days hire pressure
-                </h4>
-                <p className="text-xs text-muted-foreground">
-                  Peak booked vs yard capacity
-                  {pressureShort > 0
-                    ? ` · ${pressureShort} short`
-                    : " · no shortfalls"}
+      {/* ---- Team (loads on its own, last on the page) ---- */}
+      <SectionHeading title="Team" subtitle="Who can sign in to your organization and which roles they use." />
+      <TeamCard currentUserId={currentUserId} />
+    </div>
+  );
+}
+
+/* ---------- team ---------- */
+
+const initialsOf = (name: string) =>
+  name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase() || "?";
+
+type TeamState = { status: "loading" } | { status: "error" } | { status: "ready"; users: OrgUser[]; roles: OrgRole[] };
+
+/** Loads users and roles separately, so the rest of the command center never waits for them. Reloads after any save. */
+function useTeam(): TeamState {
+  const version = useDataVersion();
+  const [state, setState] = useState<TeamState & { version?: number }>({ status: "loading" });
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([listUsers(), listRoles()]).then(
+      ([users, roles]) => !cancelled && setState({ status: "ready", users, roles, version }),
+      () => !cancelled && setState({ status: "error", version }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [version]);
+  return state;
+}
+
+/** Who can sign in: headline counts, people per role, and the people themselves. */
+function TeamCard({ currentUserId }: { currentUserId?: string }) {
+  const state = useTeam();
+  if (state.status === "loading") return <TeamCardSkeleton />;
+  if (state.status === "error") {
+    return (
+      <DashCard title="People" subtitle="Staff who can sign in" href="/users" linkLabel="Manage users">
+        <EmptyState>Users couldn&apos;t load right now. Open Users to try again.</EmptyState>
+      </DashCard>
+    );
+  }
+
+  const { users, roles } = state;
+  const active = users.filter((u) => u.enabled).length;
+  const disabled = users.length - active;
+  const noRole = users.filter((u) => u.roleIds.length === 0).length;
+  const roleById = new Map(roles.map((r) => [r.id, r] as const));
+  const perRole = roles
+    .map((r) => ({ role: r, count: users.filter((u) => u.roleIds.includes(r.id)).length }))
+    .sort((a, b) => b.count - a.count);
+  // Active people first, then by name.
+  const shown = [...users]
+    .sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.displayName.localeCompare(b.displayName))
+    .slice(0, 6);
+
+  const stats: { label: string; value: number; tone?: "alert" | "warn" }[] = [
+    { label: "Users", value: users.length },
+    { label: "Active", value: active },
+    { label: "Disabled", value: disabled },
+    { label: "No role", value: noRole, tone: noRole > 0 ? "warn" : undefined },
+  ];
+
+  return (
+    <DashCard title="People" subtitle={`${users.length} user${users.length === 1 ? "" : "s"} · ${roles.length} role${roles.length === 1 ? "" : "s"}`} href="/users" linkLabel="Manage users">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+        <div className="grid content-start gap-5">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-2">
+            {stats.map((s) => (
+              <Link key={s.label} href="/users" prefetch className="rounded-xl bg-zinc-100 px-4 py-3 transition-colors hover:bg-zinc-200">
+                <p
+                  className={cn(
+                    "font-display text-[30px] leading-none font-semibold text-brand-ink tabular-nums",
+                    s.tone === "warn" && "text-[#b54708]",
+                  )}
+                >
+                  {s.value}
                 </p>
-              </div>
-              <Link
-                href={pressureHref}
-                prefetch
-                className="brand-link shrink-0 text-xs font-medium"
-              >
-                Fleet
+                <p className="mt-1.5 text-[13px] text-zinc-500">{s.label}</p>
               </Link>
-            </div>
-            {hirePressure.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[#d4d4d8] px-3 py-6 text-center text-sm text-muted-foreground">
-                No overlapping hires in the next 14 days.
-              </p>
+            ))}
+          </div>
+
+          <div>
+            <p className="mb-2.5 text-xs font-semibold tracking-[0.08em] text-zinc-500 uppercase">People per role</p>
+            {perRole.length === 0 ? (
+              <p className="text-sm text-zinc-500">No roles yet.</p>
             ) : (
-              <ul className="max-h-64 divide-y divide-[#e4e4e7] overflow-y-auto rounded-xl border border-[#e4e4e7]">
-                {hirePressure.map((r) => {
-                  const tight = r.shortfall > 0;
-                  const load =
-                    r.capacity > 0
-                      ? Math.min(100, Math.round((r.peak_booked / r.capacity) * 100))
-                      : r.peak_booked > 0
-                        ? 100
-                        : 0;
+              <ul className="grid gap-2">
+                {perRole.map(({ role, count }) => {
+                  const pct = users.length ? Math.round((count / users.length) * 100) : 0;
                   return (
-                    <li key={r.catalog_id}>
-                      <Link
-                        href={pressureHref}
-                        prefetch
-                        className="block px-3 py-2.5 transition-colors hover:bg-[#fafafa]"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium">
-                              {r.sku}
-                            </p>
-                            <p className="truncate text-xs text-muted-foreground">
-                              {r.name}
-                            </p>
-                          </div>
-                          {tight ? (
-                            <span className="shrink-0 rounded-full bg-[#b42318]/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#b42318]">
-                              {r.shortfall} short
-                            </span>
-                          ) : (
-                            <span className="shrink-0 rounded-full bg-[#027a48]/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#027a48]">
-                              OK
-                            </span>
-                          )}
+                    <li key={role.id}>
+                      <Link href="/roles" prefetch className="block rounded-lg px-1 py-1 transition-colors hover:bg-zinc-50">
+                        <div className="mb-1 flex items-center justify-between gap-3 text-sm">
+                          <span className="truncate font-medium text-brand-ink">{role.name}</span>
+                          <span className="shrink-0 font-semibold text-brand-ink tabular-nums">{count}</span>
                         </div>
-                        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] tabular-nums text-muted-foreground">
-                          <span>
-                            Booked {r.peak_booked} · capacity {r.capacity}
-                          </span>
-                          <span>{load}%</span>
-                        </div>
-                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#f4f4f5]">
-                          <div
-                            className={cn(
-                              "h-full rounded-full transition-all",
-                              tight ? "bg-[#b42318]" : "bg-[#f5d400]",
-                            )}
-                            style={{ width: `${Math.max(load, 4)}%` }}
+                        <div className="h-1.5 overflow-hidden rounded-full bg-zinc-100">
+                          <span
+                            className={cn("block h-full rounded-full", role.code === "ORG_ADMIN" ? "bg-brand-ink" : "bg-brand")}
+                            style={{ width: `${count ? Math.max(pct, 4) : 0}%` }}
                           />
                         </div>
                       </Link>
@@ -901,15 +825,84 @@ export function OpsCommandCenter({
                 })}
               </ul>
             )}
-            <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
-              Quotes, confirmed, and on-hire lines that overlap the next 14 days.
-              Short = peak day demand above free fleet.
-            </p>
           </div>
         </div>
-      </section>
 
-      <OpsAttentionQueue alerts={alerts} followUps={followUps} />
-    </div>
+        {users.length === 0 ? (
+          <EmptyState>No users yet. Add your first staff member on the Users page.</EmptyState>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-zinc-200">
+                  <th className={TH}>Name</th>
+                  <th className={TH}>Role</th>
+                  <th className={TH}>Status</th>
+                  <th className={TH}>
+                    <span className="sr-only">Open</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((u) => (
+                  <tr key={u.id} className={cn("border-b border-zinc-200 last:border-0", !u.enabled && "[&>td]:opacity-60")}>
+                    <td className={TD}>
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand font-display text-sm font-bold text-brand-ink">
+                          {initialsOf(u.displayName)}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-brand-ink">
+                            {u.displayName}
+                            {u.id === currentUserId ? <span className="ml-1 font-medium text-zinc-500">(you)</span> : null}
+                          </p>
+                          <p className="truncate text-[13px] text-zinc-500">{u.email}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className={TD}>
+                      <div className="flex flex-wrap gap-1">
+                        {u.roleIds.length === 0 ? (
+                          <ToneBadge tone="warn" className="m-0">
+                            No role
+                          </ToneBadge>
+                        ) : (
+                          u.roleIds.map((id) => {
+                            const r = roleById.get(id);
+                            return (
+                              <ToneBadge key={id} tone={r?.code === "ORG_ADMIN" ? "neutral" : "brand"} className="m-0">
+                                {r?.name ?? id}
+                              </ToneBadge>
+                            );
+                          })
+                        )}
+                      </div>
+                    </td>
+                    <td className={TD}>
+                      <ToneBadge tone={u.enabled ? "ok" : "off"} className="m-0">
+                        {u.enabled ? "Active" : "Disabled"}
+                      </ToneBadge>
+                    </td>
+                    <td className={cn(TD, "text-right")}>
+                      <Link href="/users" prefetch aria-label={`Open ${u.displayName} in Users`} className="inline-flex text-zinc-400 hover:text-brand-ink">
+                        <ChevronRight aria-hidden className="size-4" />
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {users.length > shown.length ? (
+              <p className="mt-3 text-[13px] text-zinc-500">
+                Showing {shown.length} of {users.length} ·{" "}
+                <Link href="/users" prefetch className="font-semibold text-brand-ink underline-offset-4 hover:underline">
+                  See everyone
+                </Link>
+              </p>
+            ) : null}
+          </div>
+        )}
+      </div>
+    </DashCard>
   );
 }

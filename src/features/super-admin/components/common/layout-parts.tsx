@@ -20,17 +20,23 @@ export function PageHeader({
   title,
   description,
   actions,
+  badge,
 }: {
   eyebrow?: string;
   title: string;
   description?: string;
   actions?: ReactNode;
+  /** Shown right after the title (e.g. a status pill). */
+  badge?: ReactNode;
 }) {
   return (
     <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0 lg:flex-1">
         {eyebrow ? <Eyebrow className="mb-1">{eyebrow}</Eyebrow> : null}
-        <h2 className="font-display text-[34px] leading-[1.1] font-semibold tracking-tight text-brand-ink">{title}</h2>
+        <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 font-display text-[34px] leading-[1.1] font-semibold tracking-tight text-brand-ink">
+          {title}
+          {badge ? <span className="font-sans text-base font-normal tracking-normal">{badge}</span> : null}
+        </h2>
         {description ? <p className="mt-1.5 max-w-[760px] text-[15px] text-zinc-600">{description}</p> : null}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}

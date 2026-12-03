@@ -4,13 +4,15 @@ import { useTransition } from "react";
 import { sendOrderConfirmEmailAction, sendQuoteEmailAction } from "@/features/orders/email-actions";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { PendingLabel } from "@/components/spinner";
+import { SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
 
 export function OrderConfirmSendButton({ orderId }: { orderId: string }) {
   const [pending, start] = useTransition();
   return (
     <Button
-      size="sm"
       variant="outline"
+      className={SA_BUTTON.outline}
       disabled={pending}
       onClick={() =>
         start(async () => {
@@ -27,7 +29,7 @@ export function OrderConfirmSendButton({ orderId }: { orderId: string }) {
         })
       }
     >
-      {pending ? "Sending…" : "Send confirm + TnC"}
+      <PendingLabel pending={pending}>Send confirmation</PendingLabel>
     </Button>
   );
 }

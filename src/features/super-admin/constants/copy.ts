@@ -395,6 +395,8 @@ export const COPY = {
   profile: {
     title: "My profile",
     description: "Your Super Admin account. Only one exists for the platform, so keep it secure.",
+    deskEyebrow: "Account",
+    deskDescription: "Your own sign-in details. Only you can see and change them.",
     details: {
       title: "Details",
       subtitle: "Shown in the sidebar and on activity",
@@ -425,7 +427,7 @@ export const COPY = {
         "Enter the 6-digit code to finish.",
       ],
       onBody: "An authenticator code is required every time you sign in.",
-      offBody: "Recommended for the Super Admin account.",
+      offBody: "Recommended: it keeps your account safe even if someone learns your password.",
       start: "Turn on two-step sign-in",
       scanHint: "Scan with Microsoft or Google Authenticator, then enter the 6-digit code.",
       orEnterKey: "Or enter key",

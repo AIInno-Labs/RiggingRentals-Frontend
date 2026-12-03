@@ -1,6 +1,7 @@
 "use client";
 
 import { clientPage } from "@/lib/data/client-page";
+import { CommandCenterSkeleton } from "@/features/super-admin/components/common/skeletons";
 import { getDashboardBundle } from "@/features/dashboard/get-fleet-kpis";
 import { getFollowUps } from "@/features/dashboard/get-follow-ups";
 import { getOpsAnalytics } from "@/features/dashboard/get-ops-analytics";
@@ -31,9 +32,10 @@ async function AdminHomePage() {
       pipelineDonut={bundle.pipelineDonut}
       recentOrders={bundle.recentOrders}
       hirePressure={hirePressure}
+      currentUserId={profile?.id}
     />
   );
 }
 
 /** Loads in the browser: every backend call goes straight from the browser to the API. */
-export default clientPage(AdminHomePage);
+export default clientPage(AdminHomePage, { fallback: <CommandCenterSkeleton /> });

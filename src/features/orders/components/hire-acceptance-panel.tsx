@@ -8,6 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { formatDateTimeAu } from "@/lib/format-date";
+import { PendingLabel } from "@/components/spinner";
+import { NativeSelect } from "@/features/super-admin/components/common/form-parts";
+import { SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
 
 export function HireAcceptancePanel({
   orderId,
@@ -30,16 +33,12 @@ export function HireAcceptancePanel({
 
   if (acceptedAt) {
     return (
-      <div className="space-y-2 rounded-xl border border-[#2f6f4e]/30 bg-[#2f6f4e]/10 px-3 py-3 text-sm">
-        <div>
-          <p className="font-semibold text-[#1f4a34]">Hire agreement accepted</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {acceptedBy || "Customer"} via {acceptedMethod.replaceAll("_", " ")}{" "}
-            · {formatDateTimeAu(acceptedAt)}
-          </p>
-        </div>
+      <div className="space-y-3">
+        <p className="rounded-xl bg-emerald-50 px-4 py-3 text-[15px] text-emerald-700">
+          Accepted by {acceptedBy || "customer"} · {acceptedMethod.replaceAll("_", " ") || "—"} · {formatDateTimeAu(acceptedAt)}
+        </p>
         {proofs.length > 0 ? (
-          <ul className="space-y-1 text-xs text-muted-foreground">
+          <ul className="space-y-1 text-xs text-zinc-500">
             {proofs.map((p) => (
               <li key={p.id} className="font-mono break-all">
                 Proof: {p.storage_path.split("/").pop()}
@@ -54,9 +53,9 @@ export function HireAcceptancePanel({
 
   if (status !== "draft") {
     return (
-      <div className="rounded-xl border border-[#b42318]/30 bg-[#b42318]/10 px-3 py-3 text-sm">
-        <p className="font-semibold text-[#8f1d14]">Acceptance not recorded</p>
-        <p className="mt-1 text-xs">
+      <div className="rounded-xl bg-red-50 px-4 py-3 text-sm text-[#b42318]">
+        <p className="font-semibold">Acceptance not recorded</p>
+        <p className="mt-1 text-[13px]">
           Record who accepted the hire T&amp;Cs for your audit trail.
         </p>
       </div>
@@ -64,26 +63,24 @@ export function HireAcceptancePanel({
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-[#e4e4e7] bg-white/70 p-3">
-      <div>
-        <p className="font-semibold">Customer accepted hire T&amp;Cs?</p>
-        <p className="text-xs text-muted-foreground">
-          Or use Confirm on Orders; it asks for this in one step.
-        </p>
-      </div>
-      <div className="grid gap-2 sm:grid-cols-2 sm:[&>*]:min-w-0">
-        <div className="grid gap-1">
-          <Label>Accepted by (name)</Label>
+    <div className="space-y-3">
+      <p className="rounded-xl bg-zinc-50 px-4 py-3 text-sm text-zinc-600">
+        Not accepted yet. Record it here, or Confirm asks for it in one step.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2 sm:[&>*]:min-w-0">
+        <div className="grid gap-1.5">
+          <Label className="font-medium text-brand-ink">Accepted by</Label>
           <Input
+            className="h-10 rounded-lg bg-white"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Sam from site"
           />
         </div>
-        <div className="grid gap-1">
-          <Label>How</Label>
-          <select
-            className="h-9 rounded-lg border border-input bg-transparent px-2 text-sm"
+        <div className="grid gap-1.5">
+          <Label className="font-medium text-brand-ink">How</Label>
+          <NativeSelect
+            className="h-10"
             value={method}
             onChange={(e) => setMethod(e.target.value)}
           >
@@ -91,12 +88,14 @@ export function HireAcceptancePanel({
             <option value="phone">Phone</option>
             <option value="signed_pdf">Signed PDF</option>
             <option value="in_person">In person</option>
-          </select>
+          </NativeSelect>
         </div>
       </div>
       <AcceptanceProofUploader orderId={orderId} />
       <Button
         type="button"
+        variant="outline"
+        className={`${SA_BUTTON.outline} w-full`}
         disabled={pending || !name.trim()}
         onClick={() =>
           start(async () => {
@@ -110,7 +109,7 @@ export function HireAcceptancePanel({
           })
         }
       >
-        {pending ? "Saving…" : "Record acceptance"}
+        <PendingLabel pending={pending}>Record acceptance</PendingLabel>
       </Button>
     </div>
   );
