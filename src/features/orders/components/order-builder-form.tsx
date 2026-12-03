@@ -1,9 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createOrderAction, updateDraftOrderAction } from "@/features/orders/actions";
+import {
+  createOrderAction,
+  updateDraftOrderAction,
+} from "@/features/orders/actions";
 import {
   checkAvailabilityAction,
   checkWindowAvailabilityAction,
@@ -14,20 +24,34 @@ import {
 } from "@/features/pricing/calculate-rate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
+import { PendingLabel } from "@/components/spinner";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  BrandCheckbox,
+  Field,
+  NativeSelect,
+} from "@/features/super-admin/components/common/form-parts";
+import {
+  DetailList,
+  PageHeader,
+  Panel,
+  SA_BUTTON,
+} from "@/features/super-admin/components/common/layout-parts";
+import { ToneBadge } from "@/features/super-admin/components/common/badges";
+import { hireWindow } from "@/features/orders/components/order-pipeline-table";
+import { ConfirmDialog } from "@/features/super-admin/components/common/overlays";
+import { cn } from "@/lib/utils";
+import { ChevronDown, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { EQUIPMENT_CATEGORIES } from "@/features/catalog/equipment-categories";
 
-type ClientOpt = { id: string; label: string };
+type ClientOpt = {
+  id: string;
+  label: string;
+  company_name?: string;
+  /** "Credit · 30 days" or "Cash". */
+  terms?: string;
+  on_stop?: boolean;
+};
 type CatalogOpt = {
   id: string;
   label: string;
@@ -96,11 +120,24 @@ function clampQty(raw: string, fallback = 1): number {
 export function OrderBuilderForm({
   clients,
   catalog,
+  categories = [],
   defaultClientId = "",
+  defaultStart = "",
+  defaultEnd = "",
+  defaultModelId = "",
   initial,
+  title,
 }: {
+  /** New quote only: hire dates and a first model, e.g. from Availability's "Start a quote". */
+  defaultStart?: string;
+  defaultEnd?: string;
+  defaultModelId?: string;
+  /** Page title; defaults to "New quote" / "Quote Q-…". */
+  title?: string;
   clients: ClientOpt[];
   catalog: CatalogOpt[];
+  /** Equipment categories from the backend (Catalog → Categories). */
+  categories?: string[];
   defaultClientId?: string;
   initial?: OrderBuilderInitial;
 }) {
@@ -113,13 +150,30 @@ export function OrderBuilderForm({
   const [clientId, setClientId] = useState(
     initial?.clientId || (defaultClient ? defaultClientId : ""),
   );
-  const [startAt, setStartAt] = useState(initial?.startAt ?? "");
-  const [endAt, setEndAt] = useState(initial?.endAt ?? "");
-  const [lines, setLines] = useState<Line[]>(
-    initial?.lines?.length
-      ? initial.lines
-      : [{ category: "", catalog_id: "", quantity: 1, line_notes: "" }],
-  );
+  const [startAt, setStartAt] = useState(initial?.startAt ?? defaultStart);
+  const [endAt, setEndAt] = useState(initial?.endAt ?? defaultEnd);
+  const [lines, setLines] = useState<Line[]>(() => {
+    if (initial?.lines?.length) return initial.lines;
+    const model = defaultModelId
+      ? catalog.find((c) => c.id === defaultModelId)
+      : undefined;
+    return model
+      ? [
+          {
+            category: model.category,
+            catalog_id: model.id,
+            quantity: 1,
+            line_notes: "",
+            query: model.label,
+            rate_override: false,
+            daily_rate: model.daily_rate,
+            weekly_rate: model.weekly_rate,
+            monthly_rate: model.monthly_rate,
+            available: model.available_count,
+          },
+        ]
+      : [{ category: "", catalog_id: "", quantity: 1, line_notes: "" }];
+  });
   const [damageWaiver, setDamageWaiver] = useState(
     initial?.damageWaiver ?? false,
   );
@@ -143,12 +197,24 @@ export function OrderBuilderForm({
   );
   const [pickerOpenIdx, setPickerOpenIdx] = useState<number | null>(null);
   const [pickerHighlight, setPickerHighlight] = useState(0);
-  const [extrasOpen, setExtrasOpen] = useState(false);
+  const [openLine, setOpenLine] = useState<number | null>(null);
   const [clientOpen, setClientOpen] = useState(false);
   const pickerWrapRef = useRef<HTMLDivElement | null>(null);
   const linesRef = useRef(lines);
   linesRef.current = lines;
   const availGen = useRef(0);
+
+  // Only categories the backend knows (its list + those on catalog models + ones
+  // already on this quote), so saving never has to invent a category.
+  const categoryOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const name of categories) if (name.trim()) names.add(name.trim());
+    for (const c of catalog)
+      if (c.category?.trim()) names.add(c.category.trim());
+    for (const l of initial?.lines ?? [])
+      if (l.category?.trim()) names.add(l.category.trim());
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }, [categories, catalog, initial]);
 
   const catalogMap = useMemo(
     () => new Map(catalog.map((c) => [c.id, c])),
@@ -190,6 +256,74 @@ export function OrderBuilderForm({
     setClientId(match.id);
     setClientQuery((prev) => prev || match.label);
   }, [defaultClientId, clients]);
+
+  /* ---------- unsaved changes ---------- */
+  // What the user typed (not the rates / free counts the page works out), compared with how the form opened.
+  const snapshot = JSON.stringify({
+    clientId,
+    startAt,
+    endAt,
+    damageWaiver,
+    deposit,
+    fuel,
+    notes,
+    jobsite,
+    deliveryAddress,
+    po,
+    deliveryRequired,
+    pickupRequired,
+    lines: lines.map((l) => [
+      l.category,
+      l.catalog_id,
+      l.quantity,
+      l.rate_override ? l.daily_rate : null,
+      l.line_notes ?? "",
+    ]),
+  });
+  const [baseline] = useState(snapshot);
+  const dirty = snapshot !== baseline && !pending;
+  const [leaveHref, setLeaveHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!dirty) return;
+    // Closing the tab or reloading: the browser's own "Leave site?" prompt.
+    function onBeforeUnload(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+    // Any in-app link (sidebar, Cancel, header, "See yard"…): ask first.
+    function onClick(e: MouseEvent) {
+      if (
+        e.defaultPrevented ||
+        e.button !== 0 ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.shiftKey ||
+        e.altKey
+      )
+        return;
+      const a = (e.target as HTMLElement | null)?.closest?.(
+        "a[href]",
+      ) as HTMLAnchorElement | null;
+      if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      if (
+        url.pathname === window.location.pathname &&
+        url.search === window.location.search
+      )
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      setLeaveHref(url.pathname + url.search + url.hash);
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [dirty]);
 
   const estGrand = Math.round((total + fuel) * 100) / 100;
 
@@ -397,610 +531,950 @@ export function OrderBuilderForm({
     });
   }
 
+  async function submitQuote() {
+    try {
+      if (!clientId) {
+        toast.error("Select a client");
+        return;
+      }
+      if (!startAt || !endAt) {
+        toast.error("Choose start and end dates");
+        return;
+      }
+      if (endAt < startAt) {
+        toast.error("End date must be on or after start date");
+        return;
+      }
+      const items = lines
+        .filter((l) => l.category.trim())
+        .map((l) => ({
+          ...(l.id ? { id: l.id } : {}),
+          category: l.category,
+          catalog_id: l.catalog_id || "",
+          quantity: clampQty(String(l.quantity)),
+          line_notes: l.line_notes ?? "",
+          daily_rate: l.daily_rate,
+          weekly_rate: l.weekly_rate,
+          monthly_rate: l.monthly_rate,
+          rate_override: l.rate_override === true,
+        }));
+      if (items.length === 0) {
+        toast.error("Add at least one equipment line with a category");
+        return;
+      }
+      const over = lines.find(
+        (l) => l.catalog_id && l.available != null && l.quantity > l.available,
+      );
+      if (over) {
+        const c = catalogMap.get(over.catalog_id);
+        const yard = c?.available_count ?? 0;
+        toast.error(
+          `Need ${over.quantity}× ${c?.label ?? "item"} for these dates but ${over.available} are free (${yard} in yard; other quotes/hires hold the rest).`,
+        );
+        return;
+      }
+
+      const payload = {
+        client_id: clientId,
+        start_at: dateToStartIso(startAt),
+        end_at: dateToEndIso(endAt),
+        damage_waiver: damageWaiver,
+        fuel_surcharge: clampNonNeg(String(fuel)),
+        security_deposit: clampNonNeg(String(deposit)),
+        notes,
+        jobsite_name: jobsite,
+        delivery_address: deliveryAddress,
+        purchase_order: po,
+        delivery_required: deliveryRequired,
+        pickup_required: pickupRequired,
+        items,
+      };
+      const result = initial
+        ? await updateDraftOrderAction({
+            ...payload,
+            order_id: initial.orderId,
+          })
+        : await createOrderAction(payload);
+      if (!result.success) {
+        toast.error(result.error.message);
+        return;
+      }
+      if ("incomplete" in result.data && result.data.incomplete) {
+        toast.error(
+          `Quote ${result.data.order_number} was saved, but not all lines were: ${result.data.incomplete}. Opening it so you can finish it.`,
+        );
+        router.push(`/orders/${result.data.id}/edit`);
+        return;
+      }
+      toast.success(
+        initial
+          ? `Quote ${result.data.order_number} updated`
+          : `Quote ${result.data.order_number} saved. Confirm it from Orders`,
+      );
+      router.push(initial ? `/orders/${initial.orderId}` : "/pipeline");
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save quote");
+    }
+  }
+
+  /* ---------- summary numbers (display only) ---------- */
+  let hireDays = 0;
+  if (startAt && endAt && endAt >= startAt) {
+    try {
+      hireDays = billableDaysBetween(
+        dateToStartIso(startAt),
+        dateToEndIso(endAt),
+      );
+    } catch {
+      hireDays = 0;
+    }
+  }
+  const usedLines = lines.filter((l) => l.category.trim());
+  const ratePending = usedLines.filter((l) => !l.daily_rate);
+  const overLines = lines.filter(
+    (l) => l.catalog_id && l.available != null && l.quantity > l.available,
+  );
+  const skuOf = (l: Line) =>
+    l.catalog_id
+      ? (catalogMap.get(l.catalog_id)?.label.split(" — ")[0] ?? "")
+      : "";
+  const cancelHref = initial ? `/orders/${initial.orderId}` : "/pipeline";
+  const FORM_ID = "quote-builder";
+
   return (
-    <form
-      className="relative grid items-start gap-6 pb-24 lg:grid-cols-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        start(async () => {
-          try {
-            if (!clientId) {
-              toast.error("Select a client");
-              return;
-            }
-            if (!startAt || !endAt) {
-              toast.error("Choose start and end dates");
-              return;
-            }
-            if (endAt < startAt) {
-              toast.error("End date must be on or after start date");
-              return;
-            }
-            const items = lines
-              .filter((l) => l.category.trim())
-              .map((l) => ({
-                ...(l.id ? { id: l.id } : {}),
-                category: l.category,
-                catalog_id: l.catalog_id || "",
-                quantity: clampQty(String(l.quantity)),
-                line_notes: l.line_notes ?? "",
-                daily_rate: l.daily_rate,
-                weekly_rate: l.weekly_rate,
-                monthly_rate: l.monthly_rate,
-                rate_override: l.rate_override === true,
-              }));
-            if (items.length === 0) {
-              toast.error("Add at least one equipment line with a category");
-              return;
-            }
-            const over = lines.find(
-              (l) =>
-                l.catalog_id &&
-                l.available != null &&
-                l.quantity > l.available,
-            );
-            if (over) {
-              const c = catalogMap.get(over.catalog_id);
-              const yard = c?.available_count ?? 0;
-              toast.error(
-                `Need ${over.quantity}× ${c?.label ?? "item"} for these dates but ${over.available} are free (${yard} in yard; other quotes/hires hold the rest).`,
-              );
-              return;
-            }
+    <>
+      <PageHeader
+        eyebrow={initial ? "Quote" : undefined}
+        title={
+          title ?? (initial ? `Quote ${initial.orderNumber}` : "New quote")
+        }
+        description="Pick the client and dates, add equipment, then save."
+        actions={
+          <>
+            <Button asChild variant="outline" className={SA_BUTTON.outline}>
+              <Link href={cancelHref}>Cancel</Link>
+            </Button>
+            <Button
+              type="submit"
+              form={FORM_ID}
+              className={SA_BUTTON.dark}
+              disabled={pending}
+              aria-busy={pending}
+            >
+              <PendingLabel pending={pending}>
+                {initial ? "Save changes" : "Save quote"}
+              </PendingLabel>
+            </Button>
+          </>
+        }
+      />
 
-            const payload = {
-              client_id: clientId,
-              start_at: dateToStartIso(startAt),
-              end_at: dateToEndIso(endAt),
-              damage_waiver: damageWaiver,
-              fuel_surcharge: clampNonNeg(String(fuel)),
-              security_deposit: clampNonNeg(String(deposit)),
-              notes,
-              jobsite_name: jobsite,
-              delivery_address: deliveryAddress,
-              purchase_order: po,
-              delivery_required: deliveryRequired,
-              pickup_required: pickupRequired,
-              items,
-            };
-            const result = initial
-              ? await updateDraftOrderAction({
-                  ...payload,
-                  order_id: initial.orderId,
-                })
-              : await createOrderAction(payload);
-            if (!result.success) {
-              toast.error(result.error.message);
-              return;
-            }
-            toast.success(
-              initial
-                ? `Quote ${result.data.order_number} updated`
-                : `Quote ${result.data.order_number} saved. Confirm it from Orders`,
-            );
-            router.push(
-              initial
-                ? `/orders/${initial.orderId}`
-                : "/pipeline",
-            );
-            router.refresh();
-          } catch (err) {
-            toast.error(
-              err instanceof Error ? err.message : "Could not save quote",
-            );
-          }
-        });
-      }}
-    >
-      <div className="space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Client & site
-        </p>
-
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <Label htmlFor="client_id">Client</Label>
-            {/* Selected id — first control after label for form/automation */}
-            <input
-              id="client_id"
-              name="client_id"
-              type="text"
-              readOnly
-              required
-              value={clientId}
-              aria-label="Selected client id"
-              className="sr-only"
-              tabIndex={-1}
-            />
-            {selectedClient ? (
-              <p className="rounded-lg border border-[#111111]/15 bg-[#fafafa] px-2.5 py-2 text-sm">
-                <span className="font-medium text-[#111111]">
-                  {selectedClient.label}
-                </span>
-                <button
-                  type="button"
-                  className="ml-2 text-xs text-muted-foreground underline-offset-2 hover:underline"
-                  onClick={() => {
-                    setClientId("");
-                    setClientQuery("");
-                    setClientOpen(true);
-                  }}
-                >
-                  Change
-                </button>
-              </p>
-            ) : (
-              <div className="relative">
-                <Input
-                  value={clientQuery}
-                  onChange={(e) => {
-                    setClientQuery(e.target.value);
-                    setClientOpen(true);
-                  }}
-                  onFocus={() => setClientOpen(true)}
-                  placeholder="Search clients…"
-                  className="h-9 w-full"
-                  autoComplete="off"
-                />
-                {clientOpen ? (
-                  <ul className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-[#111111]/15 bg-white py-1 shadow-lg">
-                    {filteredClients.length === 0 ? (
-                      <li className="px-3 py-2 text-xs text-muted-foreground">
-                        No client matching “{clientQuery}”
-                      </li>
-                    ) : (
-                      filteredClients.map((c) => (
-                        <li key={c.id}>
-                          <button
-                            type="button"
-                            className="block w-full px-3 py-2 text-left text-sm hover:bg-[#f5d400]/40"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => {
-                              setClientId(c.id);
-                              setClientQuery(c.label);
-                              setClientOpen(false);
-                            }}
-                          >
-                            {c.label}
-                          </button>
-                        </li>
-                      ))
-                    )}
-                  </ul>
-                ) : null}
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="min-w-0 space-y-1">
-              <Label>Start</Label>
-              <Input
-                type="date"
-                required
-                value={startAt}
-                onChange={(e) => setStartAt(e.target.value)}
-                className="w-full"
-              />
-            </div>
-            <div className="min-w-0 space-y-1">
-              <Label>End</Label>
-              <Input
-                type="date"
-                required
-                value={endAt}
-                min={startAt || undefined}
-                onChange={(e) => setEndAt(e.target.value)}
-                className="w-full"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="min-w-0 space-y-1">
-              <Label>Jobsite</Label>
-              <Input
-                value={jobsite}
-                onChange={(e) => setJobsite(e.target.value)}
-                placeholder="Project / site name"
-                className="w-full"
-              />
-            </div>
-            <div className="min-w-0 space-y-1">
-              <Label>Customer PO</Label>
-              <Input
-                value={po}
-                onChange={(e) => setPo(e.target.value)}
-                placeholder="PO-…"
-                className="w-full"
-              />
-            </div>
-          </div>
-
-          <div className="min-w-0 space-y-1">
-            <Label>Delivery address</Label>
-            <Input
-              value={deliveryAddress}
-              onChange={(e) => setDeliveryAddress(e.target.value)}
-              className="w-full"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-4">
-          <div className="flex items-center gap-2">
-            <Checkbox
-              checked={deliveryRequired}
-              onCheckedChange={(v) => setDeliveryRequired(v === true)}
-              id="delivery_required"
-            />
-            <Label htmlFor="delivery_required">Delivery required</Label>
-          </div>
-          <div className="flex items-center gap-2">
-            <Checkbox
-              checked={pickupRequired}
-              onCheckedChange={(v) => setPickupRequired(v === true)}
-              id="pickup_required"
-            />
-            <Label htmlFor="pickup_required">Pickup required</Label>
-          </div>
-        </div>
-      </div>
-
-      <div className="space-y-2 lg:border-l lg:border-border lg:pl-6">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Equipment
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              Free qty is for your start–end dates. In-yard units can already be
-              held by other quotes.
-              {startAt && endAt ? (
-                <>
-                  {" "}
-                  <Link
-                    href={`/availability?from=${startAt}&to=${endAt}`}
-                    className="brand-link font-medium"
-                  >
-                    See yard for these dates
-                  </Link>
-                </>
-              ) : null}
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 text-xs"
-            onClick={() =>
-              setLines([
-                ...linesRef.current,
-                { category: "", catalog_id: "", quantity: 1, line_notes: "" },
-              ])
-            }
-          >
-            + Add line
-          </Button>
-        </div>
-        {lines.map((line, idx) => (
-          <div key={idx} className="space-y-2 rounded-xl border border-[#e4e4e7] p-3">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <div className="grid gap-1">
-                <Label className="text-xs">Category</Label>
-                <select
-                  className="h-10 w-full rounded-lg border border-input bg-transparent px-2 text-sm"
-                  value={line.category}
-                  disabled={pending}
-                  onChange={(e) => {
-                    const category = e.target.value;
-                    void refreshLine(idx, {
-                      ...line,
-                      category,
-                      catalog_id: "",
-                      query: "",
-                      rate_override: false,
-                      available: undefined,
-                    });
-                  }}
-                >
-                  <option value="">Select category…</option>
-                  {EQUIPMENT_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid gap-1">
-                <Label className="text-xs">
-                  Sub Category{" "}
-                  <span className="font-normal text-muted-foreground">
-                    (optional on draft)
-                  </span>
-                </Label>
-                {line.catalog_id && catalogMap.get(line.catalog_id) ? (
-                  <p className="rounded-lg border border-[#111111]/15 bg-[#fafafa] px-2.5 py-2 text-sm">
-                    <span className="font-medium text-[#111111]">
-                      {catalogMap.get(line.catalog_id)?.label}
-                    </span>
-                    <button
-                      type="button"
-                      className="ml-2 text-xs text-muted-foreground underline-offset-2 hover:underline"
-                      onClick={() => {
-                        void refreshLine(idx, {
-                          ...line,
-                          catalog_id: "",
-                          available: undefined,
-                          query: "",
-                        });
-                        setPickerOpenIdx(idx);
-                      }}
-                    >
-                      Change
-                    </button>
+      <form
+        id={FORM_ID}
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(submitQuote);
+        }}
+      >
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="grid min-w-0 gap-6">
+            {/* ---- Client & site ---- */}
+            <Panel className="overflow-visible">
+              <div className="flex flex-wrap items-start justify-between gap-4 px-7 pt-7">
+                <div>
+                  <h3 className="font-display text-[24px] leading-tight font-semibold text-brand-ink">
+                    Client &amp; site
+                  </h3>
+                  <p className="mt-0.5 text-sm text-zinc-500">
+                    Customer, jobsite and delivery
                   </p>
-                ) : (
-                  <div
-                    className="relative min-w-0"
-                    ref={pickerOpenIdx === idx ? pickerWrapRef : undefined}
-                  >
-                    <Input
-                      value={line.query ?? ""}
-                      disabled={!line.category || pending}
-                      onChange={(e) => {
-                        const query = e.target.value;
-                        const copy = [...linesRef.current];
-                        copy[idx] = { ...line, query };
-                        setLines(copy);
-                        setPickerHighlight(0);
-                        setPickerOpenIdx(idx);
-                      }}
-                      onFocus={() => {
-                        if (!line.category) return;
-                        setPickerHighlight(0);
-                        setPickerOpenIdx(idx);
-                      }}
-                      onKeyDown={(e) => {
-                        const opts = optionsForLine(line);
-                        if (e.key === "ArrowDown") {
-                          e.preventDefault();
-                          setPickerOpenIdx(idx);
-                          setPickerHighlight((h) =>
-                            opts.length ? Math.min(h + 1, opts.length - 1) : 0,
-                          );
-                        } else if (e.key === "ArrowUp") {
-                          e.preventDefault();
-                          setPickerHighlight((h) => Math.max(h - 1, 0));
-                        } else if (e.key === "Enter") {
-                          e.preventDefault();
-                          const hit = opts[pickerHighlight] ?? opts[0];
-                          if (hit) pickCatalog(idx, line, hit);
-                        } else if (e.key === "Escape") {
-                          setPickerOpenIdx(null);
-                        }
-                      }}
-                      placeholder={
-                        line.category
-                          ? "Search sub category (or leave blank)…"
-                          : "Pick a category first"
-                      }
-                      className="h-10 w-full"
-                      autoComplete="off"
-                    />
-                    {pickerOpenIdx === idx && line.category ? (
-                      <ul
-                        role="listbox"
-                        className="absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-[#111111]/15 bg-white py-1 shadow-lg"
-                      >
-                        {optionsForLine(line).length === 0 ? (
-                          <li className="px-3 py-3 text-xs text-muted-foreground">
-                            No sub categories in this category
-                          </li>
-                        ) : (
-                          optionsForLine(line).map((c, i) => (
-                            <li key={c.id}>
-                              <button
-                                type="button"
-                                role="option"
-                                aria-selected={i === pickerHighlight}
-                                className={`flex w-full flex-col items-start px-3 py-2 text-left text-sm ${
-                                  i === pickerHighlight
-                                    ? "bg-[#f5d400]/40"
-                                    : "hover:bg-[#f4f4f5]"
-                                }`}
-                                onMouseEnter={() => setPickerHighlight(i)}
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => pickCatalog(idx, line, c)}
-                              >
-                                <span className="font-medium">{c.label}</span>
-                                <span className="text-[11px] text-muted-foreground">
-                                  ${c.daily_rate}/day
-                                  {pickerStockHint(c)}
-                                </span>
-                              </button>
+                </div>
+                <div className="w-full min-w-0 sm:w-auto sm:min-w-[340px] sm:flex-1 lg:max-w-[460px]">
+                  <input
+                    id="client_id"
+                    name="client_id"
+                    type="text"
+                    readOnly
+                    value={clientId}
+                    aria-label="Selected client id"
+                    className="sr-only"
+                    tabIndex={-1}
+                  />
+                  {selectedClient ? (
+                    <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-[#fff7c2] px-4 py-2.5">
+                      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-brand-ink">
+                        {selectedClient.label}
+                      </span>
+                      {selectedClient.on_stop ? (
+                        <ToneBadge tone="bad">On stop</ToneBadge>
+                      ) : selectedClient.terms ? (
+                        <ToneBadge
+                          tone={
+                            selectedClient.terms === "Cash" ? "neutral" : "ok"
+                          }
+                        >
+                          {selectedClient.terms}
+                        </ToneBadge>
+                      ) : null}
+                      {initial ? (
+                        // TODO(backend): PUT /quotes/{id} ignores customerId, so a saved
+                        // quote's client can't change yet. Start a new quote instead.
+                        <span className="text-xs text-zinc-600">
+                          Can&apos;t change on a saved quote
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="text-sm font-semibold text-zinc-700 hover:text-brand-ink hover:underline"
+                          onClick={() => {
+                            setClientId("");
+                            setClientQuery("");
+                            setClientOpen(true);
+                          }}
+                        >
+                          Change
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="relative">
+                      <Search
+                        aria-hidden
+                        className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-zinc-400"
+                      />
+                      <Input
+                        value={clientQuery}
+                        onChange={(e) => {
+                          setClientQuery(e.target.value);
+                          setClientOpen(true);
+                        }}
+                        onFocus={() => setClientOpen(true)}
+                        onBlur={() => setClientOpen(false)}
+                        placeholder="Search customers…"
+                        aria-label="Customer"
+                        className={cn(INPUT, "h-12 pl-10")}
+                        autoComplete="off"
+                      />
+                      {clientOpen ? (
+                        <ul className={DROPDOWN}>
+                          {filteredClients.length === 0 ? (
+                            <li className="px-3.5 py-3 text-sm text-zinc-500">
+                              No customer matching “{clientQuery}”
                             </li>
-                          ))
-                        )}
-                      </ul>
+                          ) : (
+                            filteredClients.map((c) => (
+                              <li key={c.id}>
+                                <button
+                                  type="button"
+                                  className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm hover:bg-[#fff7c2]"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => {
+                                    setClientId(c.id);
+                                    setClientQuery(c.label);
+                                    setClientOpen(false);
+                                  }}
+                                >
+                                  <span className="truncate font-medium text-brand-ink">
+                                    {c.label}
+                                  </span>
+                                  {c.on_stop ? (
+                                    <ToneBadge tone="bad">On stop</ToneBadge>
+                                  ) : null}
+                                </button>
+                              </li>
+                            ))
+                          )}
+                        </ul>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid gap-x-4 px-7 pt-6 sm:grid-cols-2 lg:grid-cols-4">
+                <Field label="Jobsite" htmlFor="q-jobsite">
+                  <Input
+                    id="q-jobsite"
+                    className={INPUT}
+                    value={jobsite}
+                    onChange={(e) => setJobsite(e.target.value)}
+                    placeholder="Project / site name"
+                  />
+                </Field>
+                <Field label="Customer PO" htmlFor="q-po">
+                  <Input
+                    id="q-po"
+                    className={INPUT}
+                    value={po}
+                    onChange={(e) => setPo(e.target.value)}
+                    placeholder="PO-…"
+                  />
+                </Field>
+                <Field label="Hire start" htmlFor="q-start" required>
+                  <Input
+                    id="q-start"
+                    type="date"
+                    className={INPUT}
+                    value={startAt}
+                    onChange={(e) => setStartAt(e.target.value)}
+                  />
+                </Field>
+                <Field label="Hire end" htmlFor="q-end" required>
+                  <Input
+                    id="q-end"
+                    type="date"
+                    className={INPUT}
+                    value={endAt}
+                    min={startAt || undefined}
+                    onChange={(e) => setEndAt(e.target.value)}
+                  />
+                </Field>
+              </div>
+              <div className="px-7 pb-3">
+                <Field label="Delivery address" htmlFor="q-address">
+                  <Input
+                    id="q-address"
+                    className={INPUT}
+                    value={deliveryAddress}
+                    onChange={(e) => setDeliveryAddress(e.target.value)}
+                  />
+                </Field>
+              </div>
+            </Panel>
+
+            {/* ---- Equipment ---- */}
+            <Panel className="overflow-visible">
+              <div className="flex flex-wrap items-start justify-between gap-3 px-7 pt-7 pb-5">
+                <div>
+                  <h3 className="font-display text-[24px] leading-tight font-semibold text-brand-ink">
+                    Equipment
+                  </h3>
+                  <p className="mt-0.5 text-sm text-zinc-500">
+                    Category first; pick the model to lock in rates.
+                    {startAt && endAt ? (
+                      <>
+                        {" "}
+                        <Link
+                          href={`/availability?from=${startAt}&to=${endAt}`}
+                          className="font-semibold text-brand-ink hover:underline"
+                        >
+                          See yard for these dates
+                        </Link>
+                      </>
                     ) : null}
-                  </div>
-                )}
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:items-end">
-              <div className="grid gap-1">
-                <Label className="text-xs">Qty</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={line.quantity}
-                  className="w-full min-w-0"
-                  onChange={(e) =>
-                    void refreshLine(idx, {
-                      ...line,
-                      quantity: clampQty(e.target.value, line.quantity),
-                    })
-                  }
-                />
-              </div>
-              <div className="grid gap-1">
-                <Label className="text-xs">Daily rate (AUD)</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={line.daily_rate ?? ""}
-                  placeholder="Suggested"
-                  className="w-full min-w-0"
-                  onChange={(e) => {
-                    const daily_rate = clampNonNeg(
-                      e.target.value,
-                      line.daily_rate ?? 0,
-                    );
-                    void refreshLine(idx, {
-                      ...line,
-                      daily_rate,
-                      weekly_rate: line.weekly_rate ?? daily_rate * 4,
-                      monthly_rate: line.monthly_rate ?? daily_rate * 12,
-                      rate_override: true,
-                    });
-                  }}
-                />
-              </div>
-              <div className="col-span-2 flex flex-wrap items-center gap-2 sm:justify-end">
-                <p
-                  className={
-                    line.catalog_id &&
-                    line.available != null &&
-                    line.quantity > line.available
-                      ? "text-xs text-[#8f1d14]"
-                      : "text-xs text-muted-foreground"
-                  }
-                >
-                  {!line.catalog_id
-                    ? "Category quote — assign sub category before confirm"
-                    : startAt && endAt
-                      ? `${line.available ?? "—"} free these dates`
-                      : `${line.available ?? "—"} in yard`}
-                  {line.rate != null
-                    ? ` · $${line.rate.toFixed(2)}`
-                    : " · Rate —"}
-                  {line.rate_override ? " · override" : ""}
-                </p>
+                  </p>
+                </div>
                 <Button
                   type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 text-xs text-muted-foreground"
-                  disabled={lines.length <= 1}
+                  variant="outline"
+                  className={SA_BUTTON.outline}
                   onClick={() => {
-                    if (linesRef.current.length <= 1) return;
-                    const next = linesRef.current.filter((_, i) => i !== idx);
-                    setLines(next);
-                    const sum = next.reduce(
-                      (s, l) => s + (l.rate ?? 0) * l.quantity,
-                      0,
-                    );
-                    setTotal(Math.round(sum * 100) / 100);
+                    setLines([
+                      ...linesRef.current,
+                      {
+                        category: "",
+                        catalog_id: "",
+                        quantity: 1,
+                        line_notes: "",
+                      },
+                    ]);
+                    setOpenLine(linesRef.current.length);
                   }}
                 >
-                  Remove
+                  <Plus className="size-4" /> Add line
                 </Button>
               </div>
-            </div>
-            <div className="grid gap-1">
-              <Label className="text-xs">Line notes</Label>
-              <Input
-                value={line.line_notes ?? ""}
-                placeholder="Worker / site notes for this line"
-                className="w-full"
-                onChange={(e) => {
-                  const copy = [...linesRef.current];
-                  copy[idx] = { ...line, line_notes: e.target.value };
-                  setLines(copy);
-                }}
-              />
-            </div>
-          </div>
-        ))}
 
-      <div className="space-y-3 border-t border-border pt-4">
-        <button
-          type="button"
-          className="text-xs font-semibold uppercase tracking-wide text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-          onClick={() => setExtrasOpen((v) => !v)}
-        >
-          {extrasOpen ? "Hide" : "Fuel, deposit & notes"}
-        </button>
-        {extrasOpen ? (
-          <>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="min-w-0 space-y-1">
-            <Label>Fuel surcharge</Label>
-            <Input
-              type="number"
-              step="0.01"
-              min={0}
-              value={fuel}
-              className="w-full"
-              onChange={(e) => setFuel(clampNonNeg(e.target.value, fuel))}
-            />
-          </div>
-          <div className="min-w-0 space-y-1">
-            <Label>Security deposit</Label>
-            <Input
-              type="number"
-              step="0.01"
-              min={0}
-              value={deposit}
-              className="w-full"
-              onChange={(e) => setDeposit(clampNonNeg(e.target.value, deposit))}
-            />
-          </div>
-          <div className="flex items-center gap-2 sm:pt-7">
-            <Checkbox
-              checked={damageWaiver}
-              onCheckedChange={(v) => setDamageWaiver(v === true)}
-              id="damage_waiver"
-            />
-            <Label htmlFor="damage_waiver">Damage waiver</Label>
-          </div>
-        </div>
-        <div className="grid gap-1">
-          <Label>Quote / job notes</Label>
-          <Textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={2}
-            placeholder="Shown on quotation and picking slip"
-          />
-        </div>
-          </>
-        ) : null}
-      </div>
-      </div>
+              <div className="px-7 pb-7">
+                <div
+                  className={cn(
+                    LINE_GRID,
+                    "hidden border-b border-zinc-200 pb-3 text-[11px] font-semibold tracking-[0.08em] text-zinc-500 uppercase md:grid",
+                  )}
+                >
+                  <span>Category</span>
+                  <span>Model</span>
+                  <span>Qty</span>
+                  <span>Daily</span>
+                  <span>Weekly</span>
+                  <span>Monthly</span>
+                  <span>Free</span>
+                  <span className="sr-only">Details</span>
+                </div>
 
-      <div className="sticky bottom-0 z-20 border-t border-border bg-background/95 px-1 py-3 backdrop-blur lg:col-span-2">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs text-muted-foreground">Est. rental total</p>
-            <p className="font-display text-2xl font-semibold tabular-nums">
-              ${estGrand.toFixed(2)}
-            </p>
-            {fuel > 0 ? (
-              <p className="text-[11px] text-muted-foreground">
-                includes ${fuel.toFixed(2)} fuel
-              </p>
-            ) : null}
+                {lines.map((line, idx) => {
+                  const selected = catalogMap.get(line.catalog_id);
+                  const isOpen = openLine === idx;
+                  const short =
+                    line.catalog_id &&
+                    line.available != null &&
+                    line.quantity > line.available;
+                  return (
+                    <div
+                      key={idx}
+                      className={cn(
+                        "border-b border-zinc-200 last:border-0",
+                        isOpen && "border-transparent",
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          LINE_GRID,
+                          "grid-cols-2 items-center rounded-lg px-2 py-3 md:-mx-2",
+                          isOpen && "bg-[#fff7c2]",
+                        )}
+                      >
+                        <label className="grid min-w-0 gap-1">
+                          <span className="text-xs text-zinc-500 md:sr-only">
+                            Category
+                          </span>
+                          <NativeSelect
+                            className="h-10 w-full min-w-0 px-2 text-sm font-semibold text-brand-ink"
+                            value={line.category}
+                            disabled={pending}
+                            onChange={(e) => {
+                              void refreshLine(idx, {
+                                ...line,
+                                category: e.target.value,
+                                catalog_id: "",
+                                query: "",
+                                rate_override: false,
+                                available: undefined,
+                              });
+                            }}
+                          >
+                            <option value="">
+                              {categoryOptions.length
+                                ? "Category…"
+                                : "No categories yet"}
+                            </option>
+                            {categoryOptions.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {cat}
+                              </option>
+                            ))}
+                          </NativeSelect>
+                        </label>
+
+                        <div className="grid min-w-0 gap-1">
+                          <span className="text-xs text-zinc-500 md:sr-only">
+                            Model
+                          </span>
+                          {selected ? (
+                            <button
+                              type="button"
+                              title={`${selected.label} — click to change`}
+                              className="flex h-10 min-w-0 items-center rounded-lg border border-transparent px-2 text-left text-sm text-zinc-700 hover:border-zinc-300 hover:bg-white"
+                              onClick={() => {
+                                void refreshLine(idx, {
+                                  ...line,
+                                  catalog_id: "",
+                                  available: undefined,
+                                  query: "",
+                                });
+                                setPickerOpenIdx(idx);
+                              }}
+                            >
+                              <span className="truncate">{skuOf(line)}</span>
+                            </button>
+                          ) : (
+                            <div
+                              className="relative min-w-0"
+                              ref={
+                                pickerOpenIdx === idx
+                                  ? pickerWrapRef
+                                  : undefined
+                              }
+                            >
+                              <Input
+                                value={line.query ?? ""}
+                                disabled={!line.category || pending}
+                                aria-label="Model"
+                                onChange={(e) => {
+                                  const copy = [...linesRef.current];
+                                  copy[idx] = {
+                                    ...line,
+                                    query: e.target.value,
+                                  };
+                                  setLines(copy);
+                                  setPickerHighlight(0);
+                                  setPickerOpenIdx(idx);
+                                }}
+                                onFocus={() => {
+                                  if (!line.category) return;
+                                  setPickerHighlight(0);
+                                  setPickerOpenIdx(idx);
+                                }}
+                                onKeyDown={(e) => {
+                                  const opts = optionsForLine(line);
+                                  if (e.key === "ArrowDown") {
+                                    e.preventDefault();
+                                    setPickerOpenIdx(idx);
+                                    setPickerHighlight((h) =>
+                                      opts.length
+                                        ? Math.min(h + 1, opts.length - 1)
+                                        : 0,
+                                    );
+                                  } else if (e.key === "ArrowUp") {
+                                    e.preventDefault();
+                                    setPickerHighlight((h) =>
+                                      Math.max(h - 1, 0),
+                                    );
+                                  } else if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    const hit =
+                                      opts[pickerHighlight] ?? opts[0];
+                                    if (hit) pickCatalog(idx, line, hit);
+                                  } else if (e.key === "Escape") {
+                                    setPickerOpenIdx(null);
+                                  }
+                                }}
+                                placeholder={
+                                  line.category
+                                    ? "Search model…"
+                                    : "Category first"
+                                }
+                                className="h-10 w-full min-w-0 rounded-lg bg-white px-2.5 text-sm"
+                                autoComplete="off"
+                              />
+                              {pickerOpenIdx === idx && line.category ? (
+                                <ul
+                                  role="listbox"
+                                  className={cn(
+                                    DROPDOWN,
+                                    "w-[min(340px,80vw)]",
+                                  )}
+                                >
+                                  {optionsForLine(line).length === 0 ? (
+                                    <li className="px-3.5 py-3 text-sm text-zinc-500">
+                                      No models in this category
+                                    </li>
+                                  ) : (
+                                    optionsForLine(line).map((c, i) => (
+                                      <li key={c.id}>
+                                        <button
+                                          type="button"
+                                          role="option"
+                                          aria-selected={i === pickerHighlight}
+                                          className={cn(
+                                            "flex w-full flex-col items-start px-3.5 py-2.5 text-left text-sm",
+                                            i === pickerHighlight
+                                              ? "bg-[#fff7c2]"
+                                              : "hover:bg-zinc-50",
+                                          )}
+                                          onMouseEnter={() =>
+                                            setPickerHighlight(i)
+                                          }
+                                          onMouseDown={(e) =>
+                                            e.preventDefault()
+                                          }
+                                          onClick={() =>
+                                            pickCatalog(idx, line, c)
+                                          }
+                                        >
+                                          <span className="font-semibold text-brand-ink">
+                                            {c.label}
+                                          </span>
+                                          <span className="text-xs text-zinc-500">
+                                            {money(c.daily_rate)}/day
+                                            {pickerStockHint(c)}
+                                          </span>
+                                        </button>
+                                      </li>
+                                    ))
+                                  )}
+                                </ul>
+                              ) : null}
+                            </div>
+                          )}
+                        </div>
+
+                        <label className="grid min-w-0 gap-1">
+                          <span className="text-xs text-zinc-500 md:sr-only">
+                            Qty
+                          </span>
+                          <Input
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={line.quantity}
+                            className="h-10 w-full min-w-0 rounded-lg bg-white px-2 text-sm tabular-nums"
+                            onChange={(e) =>
+                              void refreshLine(idx, {
+                                ...line,
+                                quantity: clampQty(
+                                  e.target.value,
+                                  line.quantity,
+                                ),
+                              })
+                            }
+                          />
+                        </label>
+
+                        <label className="grid min-w-0 gap-1">
+                          <span className="text-xs text-zinc-500 md:sr-only">
+                            Daily
+                          </span>
+                          <Input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={line.daily_rate ? line.daily_rate : ""}
+                            placeholder="—"
+                            title={
+                              line.rate_override
+                                ? "Rate changed for this quote"
+                                : "Rate from the catalogue — type to change"
+                            }
+                            className={cn(
+                              "h-10 w-full min-w-0 rounded-lg bg-white px-2 text-sm tabular-nums",
+                              line.rate_override && "border-brand-ink",
+                            )}
+                            onChange={(e) => {
+                              const daily_rate = clampNonNeg(
+                                e.target.value,
+                                line.daily_rate ?? 0,
+                              );
+                              void refreshLine(idx, {
+                                ...line,
+                                daily_rate,
+                                weekly_rate: line.weekly_rate ?? daily_rate * 4,
+                                monthly_rate:
+                                  line.monthly_rate ?? daily_rate * 12,
+                                rate_override: true,
+                              });
+                            }}
+                          />
+                        </label>
+
+                        <Cell label="Weekly">
+                          {line.weekly_rate ? money(line.weekly_rate) : "—"}
+                        </Cell>
+                        <Cell label="Monthly">
+                          {line.monthly_rate ? money(line.monthly_rate) : "—"}
+                        </Cell>
+                        <Cell label="Free">
+                          {!line.catalog_id ? (
+                            <ToneBadge tone="neutral">—</ToneBadge>
+                          ) : (
+                            <ToneBadge
+                              tone={
+                                short
+                                  ? "bad"
+                                  : line.available === line.quantity
+                                    ? "warn"
+                                    : "neutral"
+                              }
+                            >
+                              {line.available ?? "—"} free
+                            </ToneBadge>
+                          )}
+                        </Cell>
+
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-label={
+                            isOpen ? "Hide line details" : "Line details"
+                          }
+                          className="grid size-8 place-items-center justify-self-end rounded-lg text-zinc-500 hover:bg-white hover:text-brand-ink"
+                          onClick={() => setOpenLine(isOpen ? null : idx)}
+                        >
+                          <ChevronDown
+                            className={cn(
+                              "size-4 transition-transform",
+                              isOpen && "rotate-180",
+                            )}
+                          />
+                        </button>
+                      </div>
+
+                      {isOpen ? (
+                        <div className="mb-3 rounded-b-xl bg-zinc-50 px-5 pt-4 pb-5">
+                          <p className="mb-3 text-sm text-zinc-600">
+                            {!line.catalog_id
+                              ? "Category quote — pick a model before confirming."
+                              : startAt && endAt
+                                ? `${line.available ?? "—"} free for these dates`
+                                : `${line.available ?? "—"} in the yard now`}
+                            {line.rate != null
+                              ? ` · ${money(line.rate)} each for the hire`
+                              : " · rate —"}
+                            {line.rate_override
+                              ? " · rate changed for this quote"
+                              : ""}
+                          </p>
+                          <Field
+                            label="Line notes"
+                            htmlFor={`q-line-notes-${idx}`}
+                            className="mb-3"
+                          >
+                            <Input
+                              id={`q-line-notes-${idx}`}
+                              value={line.line_notes ?? ""}
+                              placeholder="Worker / site notes for this line"
+                              className="h-10 rounded-lg bg-white px-3"
+                              onChange={(e) => {
+                                const copy = [...linesRef.current];
+                                copy[idx] = {
+                                  ...line,
+                                  line_notes: e.target.value,
+                                };
+                                setLines(copy);
+                              }}
+                            />
+                          </Field>
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className={cn(SA_BUTTON.danger, "mr-auto")}
+                              disabled={lines.length <= 1}
+                              onClick={() => {
+                                if (linesRef.current.length <= 1) return;
+                                const next = linesRef.current.filter(
+                                  (_, i) => i !== idx,
+                                );
+                                setLines(next);
+                                setOpenLine(null);
+                                const sum = next.reduce(
+                                  (s, l) => s + (l.rate ?? 0) * l.quantity,
+                                  0,
+                                );
+                                setTotal(Math.round(sum * 100) / 100);
+                              }}
+                            >
+                              <Trash2 className="size-4" /> Remove line
+                            </Button>
+                            <Button
+                              type="button"
+                              className={SA_BUTTON.dark}
+                              onClick={() => setOpenLine(null)}
+                            >
+                              Done
+                            </Button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </Panel>
           </div>
-          <Button type="submit" disabled={pending} aria-busy={pending} className="min-w-[10rem]">
-            {pending ? "Saving…" : initial ? "Save draft changes" : "Save quote (draft)"}
-          </Button>
+
+          {/* ---- right column ---- */}
+          <div className="grid gap-6 xl:sticky xl:top-6">
+            <Panel>
+              <div className="px-7 pt-7 pb-7">
+                <h3 className="font-display text-[24px] leading-tight font-semibold text-brand-ink">
+                  Quote summary
+                </h3>
+                <p className="mt-0.5 mb-5 text-sm text-zinc-500">
+                  Estimate — final price on invoice
+                </p>
+                <DetailList
+                  className="grid-cols-[120px_minmax(0,1fr)]"
+                  rows={[
+                    [
+                      "Client",
+                      selectedClient?.company_name ??
+                        selectedClient?.label ??
+                        "",
+                    ],
+                    [
+                      "Hire",
+                      startAt && endAt
+                        ? `${hireWindow(dateToStartIso(startAt), dateToEndIso(endAt))}${hireDays ? ` · ${hireDays} day${hireDays === 1 ? "" : "s"}` : ""}`
+                        : "",
+                    ],
+                    [
+                      "Lines",
+                      usedLines.length
+                        ? `${usedLines.length}${ratePending.length ? ` (${ratePending.length} rate pending)` : ""}`
+                        : "",
+                    ],
+                    ["Rate basis", "Best of daily, weekly, monthly"],
+                  ]}
+                />
+                <div className="my-5 border-t border-zinc-200" />
+                <DetailList
+                  className="grid-cols-[120px_minmax(0,1fr)]"
+                  rows={[
+                    ["Equipment", money(total)],
+                    ["Fuel surcharge", fuel > 0 ? money(fuel) : ""],
+                    ["Deposit", deposit > 0 ? `${money(deposit)} (held)` : ""],
+                    ["GST", ""],
+                  ]}
+                />
+                <div className="mt-6 flex items-end justify-between gap-3">
+                  <span className="font-semibold text-brand-ink">
+                    Estimate total
+                  </span>
+                  <span className="font-display text-[36px] leading-none font-semibold text-brand-ink tabular-nums">
+                    {money(estGrand)}
+                  </span>
+                </div>
+                <Button
+                  type="submit"
+                  className={cn(SA_BUTTON.dark, "mt-6 h-12 w-full text-[15px]")}
+                  disabled={pending}
+                >
+                  <PendingLabel pending={pending}>
+                    {initial ? "Save changes" : "Save quote"}
+                  </PendingLabel>
+                </Button>
+                {overLines.length || ratePending.length ? (
+                  <div className="mt-4 grid gap-2">
+                    {overLines.map((l, i) => (
+                      <p
+                        key={`o${i}`}
+                        className="rounded-lg bg-red-50 px-4 py-3 text-sm text-[#b42318]"
+                      >
+                        {skuOf(l)}: need {l.quantity}, only {l.available} free.
+                      </p>
+                    ))}
+                    {ratePending.map((l, i) => (
+                      <p
+                        key={`r${i}`}
+                        className="rounded-lg bg-orange-50 px-4 py-3 text-sm text-[#b54708]"
+                      >
+                        {skuOf(l) || l.category}: hire rate pending.
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            </Panel>
+
+            <Panel>
+              <div className="px-7 pt-7 pb-6">
+                <h3 className="mb-5 font-display text-[24px] leading-tight font-semibold text-brand-ink">
+                  Extras &amp; notes
+                </h3>
+                <div className="grid grid-cols-2 gap-x-3">
+                  <Field label="Security deposit" htmlFor="q-deposit">
+                    <MoneyInput
+                      id="q-deposit"
+                      value={deposit}
+                      onChange={(raw) => setDeposit(clampNonNeg(raw, deposit))}
+                    />
+                  </Field>
+                  <Field label="Fuel surcharge" htmlFor="q-fuel">
+                    <MoneyInput
+                      id="q-fuel"
+                      value={fuel}
+                      onChange={(raw) => setFuel(clampNonNeg(raw, fuel))}
+                    />
+                  </Field>
+                </div>
+                <div className="grid gap-3">
+                  <BrandCheckbox
+                    checked={deliveryRequired}
+                    onChange={setDeliveryRequired}
+                    label="Delivery required"
+                  />
+                  <BrandCheckbox
+                    checked={pickupRequired}
+                    onChange={setPickupRequired}
+                    label="Pickup required"
+                  />
+                  <BrandCheckbox
+                    checked={damageWaiver}
+                    onChange={setDamageWaiver}
+                    label="Damage waiver"
+                  />
+                </div>
+              </div>
+            </Panel>
+          </div>
         </div>
-      </div>
-    </form>
+
+        <div className="mt-6">
+          <Field
+            label="Quote notes"
+            htmlFor="q-notes"
+            hint="Shown on the quotation and the picking slip"
+          >
+            <Textarea
+              id="q-notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={2}
+              className="min-h-12 rounded-xl bg-white px-4 py-3 text-[15px]"
+            />
+          </Field>
+        </div>
+      </form>
+
+      <ConfirmDialog
+        open={leaveHref !== null}
+        onOpenChange={(open) => !open && setLeaveHref(null)}
+        title="Leave without saving?"
+        body={
+          initial
+            ? "Your changes to this quote haven't been saved and will be lost."
+            : "This quote hasn't been saved. Everything you've entered will be lost."
+        }
+        confirmLabel="Leave without saving"
+        destructive
+        onConfirm={() => {
+          const href = leaveHref;
+          setLeaveHref(null);
+          if (href) router.push(href);
+        }}
+      />
+    </>
+  );
+}
+
+const INPUT = "h-11 w-full min-w-0 rounded-lg bg-white px-3.5 text-[15px]";
+const DROPDOWN =
+  "absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-zinc-200 bg-white py-1 shadow-[0_12px_32px_rgba(17,17,17,0.12)]";
+/** Category · Model · Qty · Daily · Weekly · Monthly · Free · details toggle. */
+const LINE_GRID =
+  "grid gap-2 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_56px_84px_minmax(64px,0.6fr)_minmax(64px,0.6fr)_76px_32px]";
+
+function money(n: number) {
+  return `$${n.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function Cell({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid min-w-0 gap-1">
+      <span className="text-xs text-zinc-500 md:sr-only">{label}</span>
+      <span className="truncate text-sm text-zinc-700 tabular-nums">
+        {children}
+      </span>
+    </div>
+  );
+}
+
+function MoneyInput({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: number;
+  onChange: (raw: string) => void;
+}) {
+  return (
+    <div className="relative">
+      <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[15px] text-zinc-500">
+        $
+      </span>
+      <Input
+        id={id}
+        type="number"
+        step="0.01"
+        min={0}
+        value={value}
+        className={cn(INPUT, "pl-7 tabular-nums")}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
   );
 }

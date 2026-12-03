@@ -1,6 +1,5 @@
-import { RoutePending } from "@/components/route-pending";
-import { COPY } from "@/features/super-admin/constants/copy";
+import { PageSkeleton } from "@/features/super-admin/components/common/skeletons";
 
 export default function SuperAdminLoading() {
-  return <RoutePending label={COPY.common.loading} />;
+  return <PageSkeleton />;
 }

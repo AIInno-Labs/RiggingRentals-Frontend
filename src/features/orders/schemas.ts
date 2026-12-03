@@ -58,5 +58,7 @@ export const updateDraftOrderSchema = createOrderSchema.extend({
 
 export const updateLineNotesSchema = z.object({
   order_item_id: z.string().guid(),
+  /** The quote/order the line belongs to; lets the save read just that one. */
+  order_id: z.string().guid().optional(),
   line_notes: z.string().default(""),
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { clientPage } from "@/lib/data/client-page";
+import { ScopedGroupsSkeleton } from "@/features/super-admin/components/common/skeletons";
 import { superAdminApi } from "@/features/super-admin/api";
 import { EmptyState, PageHeader, Panel } from "@/features/super-admin/components/common/layout-parts";
 import { ScopeBar } from "@/features/super-admin/components/common/scope-bar";
@@ -42,4 +43,4 @@ async function NotificationsPage({ searchParams }: PageProps<"/super-admin/notif
 }
 
 /** Loads in the browser: every backend call goes straight from the browser to the API. */
-export default clientPage(NotificationsPage);
+export default clientPage(NotificationsPage, { fallback: <ScopedGroupsSkeleton lead="switch" /> });

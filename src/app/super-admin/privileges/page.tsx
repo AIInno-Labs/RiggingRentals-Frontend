@@ -1,6 +1,7 @@
 "use client";
 
 import { clientPage } from "@/lib/data/client-page";
+import { PrivilegesSkeleton } from "@/features/super-admin/components/common/skeletons";
 import { superAdminApi } from "@/features/super-admin/api";
 import { PrivilegesTable } from "@/features/super-admin/components/privileges/privileges-table";
 import { QUERY } from "@/features/super-admin/constants/routes";
@@ -15,4 +16,4 @@ async function PrivilegesPage({ searchParams }: PageProps<"/super-admin/privileg
 }
 
 /** Loads in the browser: every backend call goes straight from the browser to the API. */
-export default clientPage(PrivilegesPage);
+export default clientPage(PrivilegesPage, { fallback: <PrivilegesSkeleton /> });

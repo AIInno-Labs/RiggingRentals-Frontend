@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/features/super-admin/components/common/overlays";
+import { SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
 import { deleteClientAction } from "@/features/catalog/fleet-admin-actions";
 
 /** Removes a client (backend soft delete: the record is kept but hidden). */
@@ -29,8 +30,8 @@ export function DeleteClientButton({ clientId, companyName }: { clientId: string
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        Delete client
+      <Button variant="outline" className={SA_BUTTON.danger} onClick={() => setOpen(true)}>
+        Delete customer
       </Button>
       <ConfirmDialog
         open={open}

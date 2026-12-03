@@ -1,4 +1,3 @@
-import { OnOffBadge } from "@/features/super-admin/components/common/badges";
 import { COPY } from "@/features/super-admin/constants/copy";
 import type { ParameterDefinition, ParameterValue as Value } from "@/features/super-admin/types";
 import { cn } from "@/lib/utils";
@@ -8,9 +7,9 @@ import { cn } from "@/lib/utils";
  * For secrets pass the masked value; the real value never reaches the browser.
  */
 export function ParameterValue({ definition, value }: { definition: ParameterDefinition; value: Value | null }) {
-  if (definition.type === "boolean") return <OnOffBadge on={value === true} />;
+  if (definition.type === "boolean") return <>{value === true ? COPY.common.on : COPY.common.off}</>;
   if (value === null || value === "") return <span className="text-muted-foreground">{COPY.common.notSet}</span>;
-  if (definition.type === "secret") return <span className="font-mono text-[12.5px] tracking-wide">{String(value)}</span>;
+  if (definition.type === "secret") return <span className="font-mono text-[13px] tracking-wide">{String(value)}</span>;
   if (definition.type === "number") {
     const n = Number(value);
     return (

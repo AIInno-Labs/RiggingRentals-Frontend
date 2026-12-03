@@ -1,7 +1,8 @@
 "use client";
 
 import { clientPage } from "@/lib/data/client-page";
-import { LeadBoard, LeadIntakeForm } from "@/features/leads/components/lead-board";
+import { LeadsWorkspace } from "@/features/leads/components/lead-board";
+import { EnquiriesSkeleton } from "@/features/super-admin/components/common/skeletons";
 import { isNoiseClient } from "@/features/catalog/is-noise-client";
 import { listCatalog, listClients, listInquiries } from "@/features/ops/api/rental-api";
 import { countOrdersByClient } from "@/features/ops/api/orders-api";
@@ -27,67 +28,15 @@ async function LeadsPage() {
       order_count: orderCount.get(client.id) ?? 0,
     }));
   return (
-    <LeadsLayout
+    <LeadsWorkspace
       leads={leads}
       clients={clientMatches}
       catalog={catalog
         .filter((row) => row.is_active)
-        .map((row) => ({
-          sku: row.sku,
-          name: row.name,
-          description: row.description,
-        }))}
+        .map((row) => ({ sku: row.sku, name: row.name, description: row.description }))}
     />
   );
 }
 
-function LeadsLayout({
-  leads,
-  clients,
-  catalog,
-}: {
-  leads: {
-    id: string;
-    source: string;
-    company_name: string;
-    contact_name: string;
-    email: string;
-    phone: string;
-    notes: string;
-    estimate_notes: string;
-    estimated_value: number;
-    status: string;
-    client_id: string | null;
-  }[];
-  clients: {
-    id: string;
-    company_name: string;
-    contact_name: string;
-    email: string;
-    phone: string;
-    order_count: number;
-  }[];
-  catalog: { sku: string; name: string; description: string }[];
-}) {
-  return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="font-display text-2xl font-semibold">Enquiries</h2>
-        <p className="text-sm text-muted-foreground">
-          Log a phone or email enquiry, then convert → New quote when they are ready.
-        </p>
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
-        <div className="flex min-h-[28rem] flex-col lg:max-h-[70vh] lg:overflow-y-auto">
-          <LeadIntakeForm clients={clients} catalog={catalog} />
-        </div>
-        <div className="flex min-h-[28rem] flex-col lg:max-h-[70vh] lg:overflow-y-auto">
-          <LeadBoard leads={leads} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /** Loads in the browser: every backend call goes straight from the browser to the API. */
-export default clientPage(LeadsPage);
+export default clientPage(LeadsPage, { fallback: <EnquiriesSkeleton /> });

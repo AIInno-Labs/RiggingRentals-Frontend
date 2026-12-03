@@ -636,6 +636,7 @@ export function WorkshopJobCard({
                           start(async () => {
                             const result = await updateLineNotesAction({
                               order_item_id: item.id,
+                              order_id: order.id,
                               line_notes: value,
                             });
                             if (!result.success) {

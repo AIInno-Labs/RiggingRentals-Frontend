@@ -4,7 +4,8 @@ import { clientPage } from "@/lib/data/client-page";
 import { listAssets, listCatalog, listModelAvailability } from "@/features/ops/api/rental-api";
 import { listBookedLines } from "@/features/ops/api/orders-api";
 import { listOpenWorkOrders } from "@/features/ops/api/maintenance-api";
-import { AvailabilityGrid } from "@/features/availability/components/availability-grid";
+import { FleetWorkspace } from "@/features/availability/components/availability-grid";
+import { AvailabilitySkeleton } from "@/features/super-admin/components/common/skeletons";
 import type {
   AvailabilityBooking,
   AvailabilityHold,
@@ -12,8 +13,6 @@ import type {
 } from "@/features/availability/components/availability-grid";
 import { ACTIVE_ORDER_STATUSES } from "@/features/domain/types";
 import { certBlocksHire } from "@/features/availability/compute-availability";
-import { FleetTabs } from "@/features/availability/components/fleet-tabs";
-import { FleetPriceList } from "@/features/availability/components/fleet-price-list";
 import { asNumber } from "@/lib/values";
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -194,43 +193,23 @@ async function AvailabilityPage({
   });
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="font-display text-2xl font-semibold">Fleet</h2>
-          <p className="text-sm text-muted-foreground">
-            Check the yard for a hire window, or look up day rates.
-          </p>
-        </div>
-        <FleetTabs view={view} from={from} to={to} />
-      </div>
-      {view === "rates" ? (
-        <FleetPriceList
-          rows={(catalog ?? []).map((c) => {
-            const row = c as {
-              id: string;
-              sku: string;
-              name: string;
-              daily_rate: number;
-              weekly_rate: number;
-              monthly_rate: number;
-            };
-            return {
-              id: row.id,
-              sku: row.sku,
-              name: row.name,
-              daily_rate: asNumber(row.daily_rate),
-              weekly_rate: asNumber(row.weekly_rate),
-              monthly_rate: asNumber(row.monthly_rate),
-            };
-          })}
-        />
-      ) : (
-        <AvailabilityGrid days={days} from={from} to={to} rows={rows} />
-      )}
-    </div>
+    <FleetWorkspace
+      view={view}
+      days={days}
+      from={from}
+      to={to}
+      rows={rows}
+      rates={(catalog ?? []).map((c) => ({
+        id: c.id,
+        sku: c.sku,
+        name: c.name,
+        daily_rate: asNumber(c.daily_rate),
+        weekly_rate: asNumber(c.weekly_rate),
+        monthly_rate: asNumber(c.monthly_rate),
+      }))}
+    />
   );
 }
 
 /** Loads in the browser: every backend call goes straight from the browser to the API. */
-export default clientPage(AvailabilityPage);
+export default clientPage(AvailabilityPage, { fallback: <AvailabilitySkeleton /> });

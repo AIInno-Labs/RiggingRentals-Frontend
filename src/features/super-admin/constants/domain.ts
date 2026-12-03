@@ -23,17 +23,17 @@ export const PRIVILEGE_TYPES: Record<PrivilegeType, { label: string; meaning: st
   MENU: {
     label: "Menu",
     meaning: "Shows a screen in the menu.",
-    className: "border-sky-700/40 bg-sky-100 text-sky-950",
+    className: "bg-zinc-100 text-zinc-800",
   },
   ACTION: {
     label: "Action",
     meaning: "Lets a person do something.",
-    className: "border-border bg-zinc-100 text-zinc-700",
+    className: "bg-[#fff7c2] text-brand-ink",
   },
   FIELD: {
     label: "Field",
     meaning: "Lets a person see sensitive values.",
-    className: "border-violet-700/40 bg-violet-100 text-violet-950",
+    className: "bg-orange-50 text-[#b54708]",
   },
 };
 
@@ -50,6 +50,15 @@ export const EMAIL_GROUPS: { id: EmailGroupId; title: string; subtitle: string }
     subtitle: "Sent to the organization's Admin, so lifting gear is re-certified before it's needed for dispatch",
   },
 ];
+
+/** Short recipient names for compact lists. */
+export const EMAIL_RECIPIENT_SHORT: Record<EmailRecipient, string> = {
+  customer: "Customer",
+  accounts: "Accounts",
+  rep: "Rep",
+  orgAdmin: "Admin",
+  orgAccounts: "Org accounts",
+};
 
 export const EMAIL_RECIPIENT_LABELS: Record<EmailRecipient, string> = {
   customer: "Customer contact",

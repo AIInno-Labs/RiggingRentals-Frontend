@@ -315,15 +315,28 @@ export type QuoteDraftLine = {
   rate_override: boolean;
 };
 
-/** POST /quotes, then one POST /quotes/{id}/lines per kit line. */
+/**
+ * POST /quotes, then one POST /quotes/{id}/lines per kit line.
+ *
+ * Every line is checked (category + model exist) before anything is written,
+ * so a bad line can't leave a half-made quote behind. If a line still fails
+ * after the quote exists, the quote is returned with `incomplete` so the form
+ * opens it for fixing — saving again would otherwise create a duplicate (the
+ * API has no "delete quote").
+ */
 export async function createQuoteDraft(
   input: QuoteDraftInput,
-): Promise<{ id: string; order_number: string }> {
-  const refs = await loadLineRefs();
+): Promise<{ id: string; order_number: string; incomplete?: string }> {
+  const lines = resolveLines(input.items, await loadLineRefs());
   const saved = await request<BackendQuote>("POST", "/quotes", {
     body: headerForDraft(null, input),
   });
-  await syncLines(saved.id, [], input.items, refs);
+  try {
+    await syncLines(saved.id, [], lines);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "a line could not be saved";
+    return { id: saved.id, order_number: saved.quoteNo, incomplete: reason };
+  }
   return { id: saved.id, order_number: saved.quoteNo };
 }
 
@@ -336,11 +349,11 @@ export async function updateQuoteDraft(
   if (current.orderId) {
     throw new ApiError("VALIDATION", "This quote has already been converted to an order.", 400);
   }
-  const refs = await loadLineRefs();
+  const lines = resolveLines(input.items, await loadLineRefs());
   const saved = await request<BackendQuote>("PUT", `/quotes/${id}`, {
     body: headerForDraft(current, input),
   });
-  await syncLines(id, current.lines ?? [], input.items, refs);
+  await syncLines(id, current.lines ?? [], lines);
   return { id: saved.id, order_number: displayNumber(saved) };
 }
 
@@ -357,12 +370,18 @@ export async function saveQuoteNotes(
   return { id };
 }
 
-/** PUT the line that owns this id. Line notes on the desk and the workshop card. */
+/**
+ * PUT one line's notes (desk and workshop card). With `quoteId` it reads just
+ * that quote; without it, it has to search every quote for the line.
+ */
 export async function saveQuoteLineNotes(
   lineId: string,
   lineNotes: string,
+  quoteId?: string,
 ): Promise<{ id: string }> {
-  const quotes = await listQuoteDtos();
+  const quotes = quoteId
+    ? [await request<BackendQuote>("GET", `/quotes/${quoteId}`)]
+    : await listQuoteDtos();
   const quote = quotes.find((row) => (row.lines ?? []).some((line) => line.id === lineId));
   const line = quote?.lines?.find((row) => row.id === lineId);
   if (!quote || !line) {
@@ -518,7 +537,8 @@ function toListRow(quote: BackendQuote, client: ApiClientRow | undefined): Order
     accepted_hire_agreement_at: quote.tncAcceptedAt,
     hire_accepted_by: text(quote.tncAcceptedBy),
     quote_valid_until: quote.validUntil,
-    created_at: text(quote.hireStart),
+    // TODO(backend): QuoteDTO has no createdAt yet; left empty rather than guessed.
+    created_at: "",
   };
 }
 
@@ -543,7 +563,8 @@ function toDetail(quote: BackendQuote, client: ApiClientRow | null): OrderDetail
       start_at: text(quote.hireStart),
       end_at: text(quote.hireEnd),
       off_rent_at: null,
-      created_at: text(quote.hireStart),
+      // TODO(backend): QuoteDTO has no createdAt yet; left empty rather than guessed.
+      created_at: "",
       quote_valid_until: quote.validUntil,
       quote_notes: text(quote.quoteNotes),
       notes: text(quote.jobNotes),
@@ -641,51 +662,102 @@ async function loadLineRefs(): Promise<LineRefs> {
   return { categories, models };
 }
 
-async function categoryIdFor(name: string, modelId: string, refs: LineRefs): Promise<string> {
-  if (modelId) {
-    const model = refs.models.find((row) => row.id === modelId);
-    if (model?.categoryId) return model.categoryId;
-  }
-  const key = name.trim().toLowerCase();
-  const found = refs.categories.find((row) => row.name.trim().toLowerCase() === key);
-  if (found) return found.id;
-  const created = await request<{ id: string; name: string }>("POST", "/equipment-categories", {
-    body: { name: name.trim() },
+type LineBody = {
+  categoryId: string;
+  modelId: string | null;
+  qty: number;
+  dailyRate: number | null;
+  weeklyRate: number | null;
+  monthlyRate: number | null;
+  rateOverridden: boolean;
+  lineNotes: string;
+  sortOrder: number;
+};
+
+type ResolvedLine = { id?: string; body: LineBody };
+
+/**
+ * Turns form lines into API line bodies, checking every category and model
+ * exists first. Nothing is created here: an unknown category is an error the
+ * user fixes in Catalog → Categories, not something a quote save adds.
+ */
+function resolveLines(items: QuoteDraftLine[], refs: LineRefs): ResolvedLine[] {
+  return items.map((item, index) => {
+    let categoryId: string | undefined;
+    if (item.catalog_id) {
+      const model = refs.models.find((row) => row.id === item.catalog_id);
+      if (!model) {
+        throw new ApiError("VALIDATION", `Line ${index + 1}: that equipment model no longer exists. Pick it again.`, 400);
+      }
+      categoryId = model.categoryId ?? undefined;
+    }
+    if (!categoryId) {
+      const key = item.category.trim().toLowerCase();
+      categoryId = refs.categories.find((row) => row.name.trim().toLowerCase() === key)?.id;
+    }
+    if (!categoryId) {
+      throw new ApiError(
+        "VALIDATION",
+        `Line ${index + 1}: category "${item.category}" isn't in the catalog. Add it under Catalog → Categories, or pick another.`,
+        400,
+      );
+    }
+    return {
+      id: item.id,
+      body: {
+        categoryId,
+        modelId: item.catalog_id || null,
+        qty: item.quantity,
+        dailyRate: item.daily_rate ?? null,
+        weeklyRate: item.weekly_rate ?? null,
+        monthlyRate: item.monthly_rate ?? null,
+        rateOverridden: item.rate_override === true,
+        lineNotes: item.line_notes,
+        sortOrder: index,
+      },
+    };
   });
-  refs.categories.push(created);
-  return created.id;
 }
 
-async function syncLines(
-  quoteId: string,
-  current: BackendQuoteLine[],
-  items: QuoteDraftLine[],
-  refs: LineRefs,
-) {
-  const currentIds = new Set(current.map((line) => line.id));
-  const kept = new Set(items.filter((item) => item.id && currentIds.has(item.id)).map((item) => item.id as string));
+const sameNumber = (a: number | null | undefined, b: number | null | undefined) => (a ?? null) === (b ?? null);
+
+/** True when the saved line already matches what the form would send. */
+function lineUnchanged(saved: BackendQuoteLine, body: LineBody): boolean {
+  return (
+    saved.categoryId === body.categoryId &&
+    (saved.modelId ?? null) === body.modelId &&
+    sameNumber(saved.qty, body.qty) &&
+    (saved.rateOverridden === true) === body.rateOverridden &&
+    (saved.lineNotes ?? "") === (body.lineNotes ?? "") &&
+    sameNumber(saved.sortOrder, body.sortOrder) &&
+    // Rates the form leaves empty are filled from the model by the API, so only compare sent ones.
+    (body.dailyRate === null || sameNumber(saved.dailyRate, body.dailyRate)) &&
+    (body.weeklyRate === null || sameNumber(saved.weeklyRate, body.weeklyRate)) &&
+    (body.monthlyRate === null || sameNumber(saved.monthlyRate, body.monthlyRate))
+  );
+}
+
+/**
+ * Makes the quote's lines match the form: add new lines and update changed
+ * ones first, then remove dropped lines, so a failure never loses existing kit.
+ */
+async function syncLines(quoteId: string, current: BackendQuoteLine[], lines: ResolvedLine[]) {
+  const byId = new Map(current.map((line) => [line.id, line]));
+  const kept = new Set<string>();
+  for (const { id, body } of lines) {
+    const saved = id ? byId.get(id) : undefined;
+    if (saved) {
+      kept.add(saved.id);
+      if (!lineUnchanged(saved, body)) {
+        await request("PUT", `/quotes/${quoteId}/lines/${saved.id}`, { body });
+      }
+    } else {
+      await request("POST", `/quotes/${quoteId}/lines`, { body });
+    }
+  }
   for (const line of current) {
     if (!kept.has(line.id)) {
       await request("DELETE", `/quotes/${quoteId}/lines/${line.id}`);
-    }
-  }
-  for (let index = 0; index < items.length; index += 1) {
-    const item = items[index];
-    const body = {
-      categoryId: await categoryIdFor(item.category, item.catalog_id, refs),
-      modelId: item.catalog_id || null,
-      qty: item.quantity,
-      dailyRate: item.daily_rate ?? null,
-      weeklyRate: item.weekly_rate ?? null,
-      monthlyRate: item.monthly_rate ?? null,
-      rateOverridden: item.rate_override === true,
-      lineNotes: item.line_notes,
-      sortOrder: index,
-    };
-    if (item.id && currentIds.has(item.id)) {
-      await request("PUT", `/quotes/${quoteId}/lines/${item.id}`, { body });
-    } else {
-      await request("POST", `/quotes/${quoteId}/lines`, { body });
     }
   }
 }

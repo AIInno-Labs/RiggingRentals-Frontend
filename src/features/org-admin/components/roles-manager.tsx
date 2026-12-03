@@ -3,7 +3,6 @@
 import { useEffect, useRef, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -14,8 +13,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Field, FieldRow, Segmented } from "@/features/super-admin/components/common/form-parts";
-import { ConfirmDialog, FormDialog } from "@/features/super-admin/components/common/overlays";
+import { ToneBadge } from "@/features/super-admin/components/common/badges";
+import { BrandCheckbox, Field, FieldRow, Segmented } from "@/features/super-admin/components/common/form-parts";
+import { DetailList, EmptyState, Eyebrow, PageHeader, Panel, SA_BUTTON, TableFrame } from "@/features/super-admin/components/common/layout-parts";
+import { ConfirmDialog, FormDialog, SidePanel } from "@/features/super-admin/components/common/overlays";
+import { ClickableRow } from "@/features/super-admin/components/common/clickable-row";
 import { deleteRoleAction, loadRoleAction, saveRoleAction } from "@/features/org-admin/actions";
 import {
   groupPermissions,
@@ -24,8 +26,10 @@ import {
   type RolePresetId,
 } from "@/features/org-admin/permissions";
 import type { OrgRole } from "@/features/ops/api/org-admin-api";
+import { cn } from "@/lib/utils";
 
 const ORG_ADMIN = "ORG_ADMIN";
+const SMALL = "h-9";
 
 type Mode = { kind: "add" } | { kind: "edit"; role: OrgRole } | null;
 
@@ -42,6 +46,7 @@ export function RolesManager({
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(null);
   const [deleting, setDeleting] = useState<OrgRole | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   function confirmDelete() {
@@ -55,108 +60,119 @@ export function RolesManager({
       }
       toast.success(`Role ${role.name} deleted`);
       setDeleting(null);
+      if (mode?.kind === "edit" && mode.role.id === role.id) setMode(null);
+      if (viewingId === role.id) setViewingId(null);
       router.refresh();
     });
   }
 
+  const onSaved = () => {
+    setMode(null);
+    router.refresh();
+  };
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="font-display text-2xl font-semibold">Roles</h2>
-          <p className="text-sm text-muted-foreground">
-            A role is a set of permissions. Give each user a role on the Users page.
-          </p>
-        </div>
-        <Button
-          size="sm"
-          className="bg-[#f5d400] text-[#111111] hover:bg-[#e6c600]"
-          onClick={() => setMode({ kind: "add" })}
-        >
-          Add role
-        </Button>
-      </div>
+    <div>
+      <PageHeader
+        eyebrow="Organization"
+        title="Roles"
+        description="A role is a set of permissions. Give each user a role on the Users page."
+        actions={
+          <Button className={SA_BUTTON.primary} onClick={() => setMode({ kind: "add" })}>
+            Add role
+          </Button>
+        }
+      />
 
-      <div className="steel-panel rounded-2xl p-2">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Role</TableHead>
-              <TableHead>Code</TableHead>
-              <TableHead>Opens</TableHead>
-              <TableHead>Permissions</TableHead>
-              <TableHead>Users</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {roles.map((r) => {
-              const locked = r.code === ORG_ADMIN;
-              return (
-                <TableRow key={r.id}>
-                  <TableCell className="font-medium">
-                    {r.name}
-                    {locked ? (
-                      <Badge variant="outline" className="ml-2">
-                        System
-                      </Badge>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">{r.code}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{landingForRoleCode(r.code)}</TableCell>
-                  <TableCell>{r.privilegeCodes.length}</TableCell>
-                  <TableCell>{userCountByRole[r.id] ?? 0}</TableCell>
-                  <TableCell className="text-right">
-                    {locked ? (
-                      <span className="text-xs text-muted-foreground">Can&apos;t be changed</span>
-                    ) : (
-                      <div className="flex justify-end gap-1.5">
-                        <Button size="sm" variant="outline" onClick={() => setMode({ kind: "edit", role: r })}>
-                          Edit
-                        </Button>
-                        <Button size="sm" variant="outline" onClick={() => setDeleting(r)}>
-                          Delete
-                        </Button>
-                      </div>
-                    )}
-                  </TableCell>
+      <div>
+        <Panel>
+          <TableFrame className="pt-3">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Role</TableHead>
+                  <TableHead>Code</TableHead>
+                  <TableHead>Opens</TableHead>
+                  <TableHead>Perms</TableHead>
+                  <TableHead>Users</TableHead>
+                  <TableHead>
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
+              </TableHeader>
+              <TableBody>
+                {roles.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6}>
+                      <EmptyState>No roles yet.</EmptyState>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  roles.map((r) => {
+                    const locked = r.code === ORG_ADMIN;
+                    return (
+                      <ClickableRow
+                        key={r.id}
+                        selected={r.id === viewingId}
+                        onOpen={() => setViewingId(r.id)}
+                        label={`Open ${r.name}`}
+                      >
+                        <TableCell className="font-medium text-brand-ink">{r.name}</TableCell>
+                        <TableCell className="font-mono text-[13px] text-brand-ink">{r.code}</TableCell>
+                        <TableCell className="text-zinc-600">{landingForRoleCode(r.code)}</TableCell>
+                        <TableCell className="tabular-nums">{r.privilegeCodes.length}</TableCell>
+                        <TableCell className="tabular-nums">{userCountByRole[r.id] ?? 0}</TableCell>
+                        <TableCell className="text-right whitespace-nowrap">
+                          {locked ? (
+                            <ToneBadge tone="neutral" className="m-0" title="The Organization Admin role can't be changed">
+                              System
+                            </ToneBadge>
+                          ) : (
+                            <div className="inline-flex gap-2">
+                              <Button
+                                variant="outline"
+                                className={cn(SA_BUTTON.outline, SMALL)}
+                                onClick={() => setMode({ kind: "edit", role: r })}
+                              >
+                                Edit
+                              </Button>
+                              <Button variant="outline" className={cn(SA_BUTTON.danger, SMALL)} onClick={() => setDeleting(r)}>
+                                Delete
+                              </Button>
+                            </div>
+                          )}
+                        </TableCell>
+                      </ClickableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </TableFrame>
+        </Panel>
 
-      {mode?.kind === "add" ? (
-        <RoleFormDialog
-          key="add"
-          mode={mode}
-          assignable={assignable}
-          onClose={() => setMode(null)}
-          onSaved={() => {
-            setMode(null);
-            router.refresh();
-          }}
+        <RoleDetailsPanel
+          role={roles.find((r) => r.id === viewingId) ?? null}
+          userCount={viewingId ? (userCountByRole[viewingId] ?? 0) : 0}
+          onClose={() => setViewingId(null)}
+          onEdit={(r) => setMode({ kind: "edit", role: r })}
+          onDelete={(r) => setDeleting(r)}
         />
-      ) : null}
-      {mode?.kind === "edit" ? (
-        <FreshRole
-          key={mode.role.id}
-          roleId={mode.role.id}
-          onError={() => setMode(null)}
-          render={(role) => (
-            <RoleFormDialog
-              mode={{ kind: "edit", role }}
-              assignable={assignable}
-              onClose={() => setMode(null)}
-              onSaved={() => {
-                setMode(null);
-                router.refresh();
-              }}
-            />
-          )}
-        />
-      ) : null}
+
+        {mode?.kind === "add" ? (
+          <RoleFormPanel key="add" mode={mode} assignable={assignable} onClose={() => setMode(null)} onSaved={onSaved} />
+        ) : null}
+        {mode?.kind === "edit" ? (
+          <FreshRole
+            key={mode.role.id}
+            roleId={mode.role.id}
+            onError={() => setMode(null)}
+            render={(role) => (
+              <RoleFormPanel mode={{ kind: "edit", role }} assignable={assignable} onClose={() => setMode(null)} onSaved={onSaved} />
+            )}
+          />
+        ) : null}
+      </div>
 
       <ConfirmDialog
         open={deleting !== null}
@@ -179,7 +195,8 @@ export function RolesManager({
   );
 }
 
-function RoleFormDialog({
+/** Add / edit form in a centre modal. */
+function RoleFormPanel({
   mode,
   assignable,
   onClose,
@@ -250,88 +267,181 @@ function RoleFormDialog({
     <FormDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={editing ? `Edit role ${editing.name}` : "Add role"}
-      subtitle={`Users with this role open: ${current.code ? current.landing : landingForRoleCode(code)}`}
+      title={editing ? `Edit ${editing.name}` : "Add role"}
+      subtitle={`Users with this role open: ${current.code ? current.landing : landingForRoleCode(code)}.`}
       error={error}
       pending={pending}
       submitLabel={editing ? "Save changes" : "Add role"}
       onSubmit={submit}
     >
-      {editing ? null : (
-        <Field
-          label="Start from"
-          hint={
-            preset === "CUSTOM"
-              ? "Custom roles open the full rental desk. Use Sales, Workshop or Finance to limit which screens they see."
-              : "Ready-made role: the code is fixed so these users open the right screen. Adjust the permissions below if needed."
-          }
-        >
-          <Segmented
-            ariaLabel="Role type"
-            options={ROLE_PRESETS.map((p) => ({ value: p.id, label: p.id === "CUSTOM" ? "Custom" : p.name }))}
-            value={preset}
-            onChange={pickPreset}
-          />
-        </Field>
-      )}
-      <FieldRow>
-        <Field label="Role name" htmlFor="roleName" required>
-          <Input id="roleName" value={name} onChange={(e) => setName(e.target.value)} disabled={pending} />
-        </Field>
-        <Field
-          label="Role code"
-          htmlFor="roleCode"
-          required
-          hint={editing ? "The code can't be changed after the role is created." : undefined}
-        >
-          <Input
-            id="roleCode"
-            className="font-mono uppercase"
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            disabled={pending || !!editing || preset !== "CUSTOM"}
-            placeholder="e.g. YARD_STAFF"
-          />
-        </Field>
-      </FieldRow>
+        <div>
+          {editing ? null : (
+            <div className="mb-5">
+              <Segmented
+                size="lg"
+                fullWidth
+                ariaLabel="Role type"
+                options={ROLE_PRESETS.map((p) => ({ value: p.id, label: p.id === "CUSTOM" ? "Custom" : p.name }))}
+                value={preset}
+                onChange={pickPreset}
+              />
+              <p className="mt-2 text-[13px] text-zinc-500">
+                {preset === "CUSTOM"
+                  ? "Custom roles open the full rental desk. Use Sales, Workshop or Finance to limit which screens they see."
+                  : "Ready-made role: the code is fixed so these users open the right screen."}
+              </p>
+            </div>
+          )}
 
-      <Field label="Permissions" required hint={`${selected.length} selected`}>
-        <div className="grid gap-2">
-          {groups.map((g) => {
-            const codes = g.codes.map((c) => c.code);
-            const all = codes.every((c) => selected.includes(c));
-            return (
-              <div key={g.area} className="rounded-lg border border-zinc-200 bg-white px-3 py-2">
-                <label className="flex items-center gap-2 text-sm font-semibold">
-                  <input
-                    type="checkbox"
-                    className="size-[15px] accent-brand"
-                    checked={all}
-                    onChange={(e) => toggleGroup(codes, e.target.checked)}
-                    disabled={pending}
-                  />
-                  {g.label}
-                </label>
-                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 pl-6">
-                  {g.codes.map((c) => (
-                    <label key={c.code} className="flex items-center gap-1.5 text-sm" title={c.code}>
-                      <input
-                        type="checkbox"
-                        className="size-[14px] accent-brand"
-                        checked={selected.includes(c.code)}
-                        onChange={(e) => toggle(c.code, e.target.checked)}
+          <div className="[&_[data-slot=input]]:h-11 [&_[data-slot=input]]:bg-white [&_[data-slot=input]]:px-3.5 [&_[data-slot=input]]:text-[15px]">
+            <FieldRow>
+              <Field label="Role name" htmlFor="roleName" required>
+                <Input id="roleName" value={name} onChange={(e) => setName(e.target.value)} disabled={pending} />
+              </Field>
+              <Field
+                label="Role code"
+                htmlFor="roleCode"
+                required
+                hint={editing ? "Can't be changed after the role is created." : undefined}
+              >
+                <Input
+                  id="roleCode"
+                  className="font-mono uppercase"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  disabled={pending || !!editing || preset !== "CUSTOM"}
+                  placeholder="e.g. YARD_STAFF"
+                />
+              </Field>
+            </FieldRow>
+          </div>
+
+          <Eyebrow className="mt-2 mb-3">Permissions · {selected.length} selected</Eyebrow>
+          <div className="grid gap-3">
+            {groups.map((g) => {
+              const codes = g.codes.map((c) => c.code);
+              const all = codes.every((c) => selected.includes(c));
+              return (
+                <div key={g.area} className="rounded-xl border border-zinc-200 bg-white px-4 py-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-[15px] font-semibold text-brand-ink">{g.label}</p>
+                    {codes.length > 1 ? (
+                      <button
+                        type="button"
                         disabled={pending}
+                        onClick={() => toggleGroup(codes, !all)}
+                        className="text-[13px] font-medium text-zinc-500 underline-offset-4 hover:text-brand-ink hover:underline disabled:opacity-50"
+                      >
+                        {all ? "Clear" : "Select all"}
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-2">
+                    {g.codes.map((c) => (
+                      <BrandCheckbox
+                        key={c.code}
+                        title={c.code}
+                        label={c.label}
+                        checked={selected.includes(c.code)}
+                        disabled={pending}
+                        onChange={(checked) => toggle(c.code, checked)}
                       />
-                      {c.label}
-                    </label>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+
         </div>
-      </Field>
     </FormDialog>
+  );
+}
+
+/** Read-only view of one role: what it opens, how many users have it, and its permissions. */
+function RoleDetailsPanel({
+  role,
+  userCount,
+  onClose,
+  onEdit,
+  onDelete,
+}: {
+  role: OrgRole | null;
+  userCount: number;
+  onClose: () => void;
+  onEdit: (role: OrgRole) => void;
+  onDelete: (role: OrgRole) => void;
+}) {
+  const locked = role?.code === ORG_ADMIN;
+  const groups = useMemo(() => (role ? groupPermissions(role.privilegeCodes) : []), [role]);
+
+  return (
+    <SidePanel
+      open={!!role}
+      onOpenChange={(open) => !open && onClose()}
+      title={role?.name ?? "Role"}
+      subtitle={
+        role ? (
+          <>
+            <span className="inline-flex h-6 items-center rounded-full bg-zinc-100 px-2.5 font-mono text-[12px] font-semibold text-brand-ink">
+              {role.code}
+            </span>
+            {locked ? (
+              <ToneBadge tone="neutral" className="m-0">
+                System
+              </ToneBadge>
+            ) : null}
+          </>
+        ) : undefined
+      }
+      footer={
+        role && !locked ? (
+          <div className="flex w-full gap-2">
+            <Button variant="outline" className={cn(SA_BUTTON.danger, "flex-1")} onClick={() => onDelete(role)}>
+              Delete role
+            </Button>
+            <Button className={cn(SA_BUTTON.dark, "flex-1")} onClick={() => onEdit(role)}>
+              Edit role
+            </Button>
+          </div>
+        ) : role ? (
+          <p className="w-full text-[13px] text-zinc-500">The Organization Admin role can&apos;t be changed.</p>
+        ) : null
+      }
+    >
+      {role ? (
+        <>
+          <Eyebrow className="mb-3">Role</Eyebrow>
+          <DetailList
+            rows={[
+              ["Opens", landingForRoleCode(role.code)],
+              ["Users", String(userCount)],
+              ["Permissions", String(role.privilegeCodes.length)],
+            ]}
+          />
+
+          <Eyebrow className="mt-7 mb-3">Permissions</Eyebrow>
+          {groups.length === 0 ? (
+            <p className="text-sm text-zinc-500">This role has no permissions yet.</p>
+          ) : (
+            <div className="grid gap-2.5">
+              {groups.map((g) => (
+                <div key={g.area} className="rounded-xl border border-zinc-200 bg-white px-4 py-3">
+                  <p className="text-sm font-semibold text-brand-ink">{g.label}</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {g.codes.map((c) => (
+                      <ToneBadge key={c.code} tone="brand" className="m-0" title={c.code}>
+                        {c.label}
+                      </ToneBadge>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      ) : null}
+    </SidePanel>
   );
 }
 

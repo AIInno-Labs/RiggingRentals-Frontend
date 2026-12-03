@@ -3,10 +3,9 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ArrowDown, ArrowUp, Search } from "lucide-react";
 import type { OrderStatus } from "@/features/domain/types";
-import { ORDER_STATUSES } from "@/features/domain/types";
-import { formatDateAu } from "@/lib/format-date";
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -16,6 +15,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Segmented } from "@/features/super-admin/components/common/form-parts";
+import {
+  PageHeader,
+  Panel,
+  SA_BUTTON,
+  TableFrame,
+} from "@/features/super-admin/components/common/layout-parts";
+import {
+  ToneBadge,
+  type Tone,
+} from "@/features/super-admin/components/common/badges";
+import { ClickableRow } from "@/features/super-admin/components/common/clickable-row";
+import { cn } from "@/lib/utils";
 
 export type PipelineTableOrder = {
   id: string;
@@ -23,192 +35,545 @@ export type PipelineTableOrder = {
   status: OrderStatus;
   start_at: string;
   end_at: string;
+  purchase_order?: string | null;
+  accepted_hire_agreement_at?: string | null;
+  quote_valid_until?: string | null;
   clients: { company_name: string } | null;
+  equipment_label?: string;
 };
+
+export type OrdersTab =
+  "all" | "quotes" | "workshop" | "on_hire" | "returned" | "invoiced";
+
+const TABS: { value: OrdersTab; label: string; statuses: OrderStatus[] }[] = [
+  { value: "all", label: "All", statuses: [] },
+  { value: "quotes", label: "Quotes", statuses: ["draft"] },
+  {
+    value: "workshop",
+    label: "With workshop",
+    statuses: ["confirmed", "pre_pick"],
+  },
+  {
+    value: "on_hire",
+    label: "On hire",
+    statuses: ["dispatched", "off_rent_pending"],
+  },
+  { value: "returned", label: "Returned", statuses: ["returned"] },
+  { value: "invoiced", label: "Invoiced", statuses: ["invoiced"] },
+];
+
+/** Which tab a `?status=` value from a link belongs to. */
+export function tabForStatus(status: string | undefined): OrdersTab {
+  if (!status) return "all";
+  return (
+    TABS.find((t) => t.statuses.includes(status as OrderStatus))?.value ?? "all"
+  );
+}
+
+const STATUS_PILL: Record<OrderStatus, { label: string; tone: Tone }> = {
+  draft: { label: "Quote", tone: "neutral" },
+  confirmed: { label: "With workshop", tone: "ok" },
+  pre_pick: { label: "With workshop", tone: "ok" },
+  dispatched: { label: "On hire", tone: "brand" },
+  off_rent_pending: { label: "Off-rent pending", tone: "warn" },
+  returned: { label: "Returned", tone: "warn" },
+  invoiced: { label: "Invoiced", tone: "neutral" },
+  cancelled: { label: "Cancelled", tone: "bad" },
+};
+
+const PAGE_SIZE = 10;
 
 type SortKey = "start_asc" | "start_desc" | "end_asc" | "end_desc";
 
-const STATUS_OPTIONS: { value: string; label: string }[] = [
-  { value: "all", label: "All statuses" },
-  ...ORDER_STATUSES.filter((s) => s !== "cancelled").map((s) => ({
-    value: s,
-    label: s.replaceAll("_", " "),
-  })),
-];
+function bySort(key: SortKey) {
+  const field = key.startsWith("start") ? "start_at" : "end_at";
+  const dir = key.endsWith("asc") ? 1 : -1;
+  return (a: PipelineTableOrder, b: PipelineTableOrder) =>
+    (new Date(a[field]).getTime() - new Date(b[field]).getTime()) * dir;
+}
 
-export function OrderPipelineTable({
+/** Column heading that sorts the table; shows ↑ / ↓ when it is the active sort. */
+function SortHeader({
+  label,
+  active,
+  asc,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  asc: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "inline-flex items-center gap-1 uppercase hover:text-brand-ink",
+        active && "text-brand-ink",
+      )}
+    >
+      {label}
+      {active ? (
+        asc ? (
+          <ArrowUp className="size-3.5" />
+        ) : (
+          <ArrowDown className="size-3.5" />
+        )
+      ) : null}
+    </button>
+  );
+}
+
+const DAY = new Intl.DateTimeFormat("en-AU", { day: "numeric" });
+const DAY_MONTH = new Intl.DateTimeFormat("en-AU", {
+  day: "numeric",
+  month: "short",
+});
+
+/** "1–14 Dec", "18 Nov–2 Dec". */
+export function hireWindow(startIso: string, endIso: string) {
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "—";
+  const sameMonth =
+    start.getMonth() === end.getMonth() &&
+    start.getFullYear() === end.getFullYear();
+  return `${sameMonth ? DAY.format(start) : DAY_MONTH.format(start)}–${DAY_MONTH.format(end)}`;
+}
+
+export function OrderStatusPill({ status }: { status: OrderStatus }) {
+  const pill = STATUS_PILL[status] ?? {
+    label: String(status).replaceAll("_", " "),
+    tone: "neutral" as Tone,
+  };
+  return <ToneBadge tone={pill.tone}>{pill.label}</ToneBadge>;
+}
+
+/** Orders page: header, status tabs, search, table and paging. */
+export function OrdersWorkspace({
   orders,
+  leadCount,
+  initialTab,
+  initialQuery,
 }: {
   orders: PipelineTableOrder[];
+  leadCount: number;
+  initialTab: OrdersTab;
+  initialQuery: string;
 }) {
   const router = useRouter();
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [tab, setTab] = useState<OrdersTab>(initialTab);
+  const [query, setQuery] = useState(initialQuery);
+  const [page, setPage] = useState(0);
   const [sortKey, setSortKey] = useState<SortKey>("start_desc");
 
   const visible = useMemo(() => {
+    const statuses = TABS.find((t) => t.value === tab)?.statuses ?? [];
     const q = query.trim().toLowerCase();
-    let list = orders.filter((o) => {
-      if (statusFilter !== "all" && o.status !== statusFilter) return false;
-      if (!q) return true;
-      const company = o.clients?.company_name?.toLowerCase() ?? "";
-      const orderNo = o.order_number.toLowerCase();
-      return company.includes(q) || orderNo.includes(q);
-    });
+    return orders
+      .filter((o) => (statuses.length ? statuses.includes(o.status) : true))
+      .filter((o) =>
+        !q
+          ? true
+          : [
+              o.order_number,
+              o.clients?.company_name ?? "",
+              o.purchase_order ?? "",
+              o.equipment_label ?? "",
+            ].some((v) => v.toLowerCase().includes(q)),
+      )
+      .sort(bySort(sortKey));
+  }, [orders, tab, query, sortKey]);
 
-    list = [...list].sort((a, b) => {
-      const aStart = new Date(a.start_at).getTime();
-      const bStart = new Date(b.start_at).getTime();
-      const aEnd = new Date(a.end_at).getTime();
-      const bEnd = new Date(b.end_at).getTime();
-      switch (sortKey) {
-        case "start_asc":
-          return aStart - bStart;
-        case "start_desc":
-          return bStart - aStart;
-        case "end_asc":
-          return aEnd - bEnd;
-        case "end_desc":
-          return bEnd - aEnd;
-        default:
-          return 0;
-      }
-    });
+  const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const current = Math.min(page, pages - 1);
+  const rows = visible.slice(
+    current * PAGE_SIZE,
+    current * PAGE_SIZE + PAGE_SIZE,
+  );
 
-    return list;
-  }, [orders, query, statusFilter, sortKey]);
+  return (
+    <>
+      <PageHeader
+        title="Orders"
+        description="Log enquiry, convert to quote, confirm, then send to the yard."
+        actions={
+          <>
+            <Button asChild variant="outline" className={SA_BUTTON.outline}>
+              <Link href="/leads">
+                {leadCount > 0 ? `Enquiries (${leadCount})` : "Log enquiry"}
+              </Link>
+            </Button>
+            <Button asChild className={SA_BUTTON.primary}>
+              <Link href="/orders/new">New quote</Link>
+            </Button>
+          </>
+        }
+      />
 
-  function toggleSort(field: "start" | "end") {
-    setSortKey((prev) => {
-      if (field === "start") {
-        return prev === "start_desc" ? "start_asc" : "start_desc";
-      }
-      return prev === "end_desc" ? "end_asc" : "end_desc";
-    });
-  }
+      <Panel>
+        <div className="flex flex-wrap items-end gap-4 px-7 pt-7 pb-5">
+          <div className="min-w-0 flex-[1_1_520px]">
+            <Segmented
+              size="lg"
+              ariaLabel="Filter orders by stage"
+              options={TABS.map((t) => ({ value: t.value, label: t.label }))}
+              value={tab}
+              onChange={(v) => {
+                // Quotes have their own page (same link as the sidebar).
+                if (v === "quotes") {
+                  router.push("/pipeline?status=draft");
+                  return;
+                }
+                setTab(v);
+                setPage(0);
+              }}
+            />
+          </div>
+          <label className="grid w-full gap-2 sm:w-[360px]">
+            <span className="text-sm font-medium text-brand-ink">Search</span>
+            <span className="relative">
+              <Search
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-zinc-400"
+              />
+              <Input
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(0);
+                }}
+                placeholder="Order #, client or PO"
+                className="h-11 rounded-lg bg-white pl-10 text-[15px]"
+              />
+            </span>
+          </label>
+        </div>
 
-  function sortMark(field: "start" | "end") {
-    if (field === "start" && sortKey.startsWith("start")) {
-      return sortKey === "start_asc" ? " ↑" : " ↓";
-    }
-    if (field === "end" && sortKey.startsWith("end")) {
-      return sortKey === "end_asc" ? " ↑" : " ↓";
-    }
-    return "";
-  }
+        <TableFrame className="px-7">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Order</TableHead>
+                <TableHead>Client</TableHead>
+                <TableHead>Equipment</TableHead>
+                <TableHead>
+                  <SortHeader
+                    label="Hire window"
+                    active={sortKey.startsWith("start")}
+                    asc={sortKey === "start_asc"}
+                    onClick={() =>
+                      setSortKey(
+                        sortKey === "start_desc" ? "start_asc" : "start_desc",
+                      )
+                    }
+                  />
+                </TableHead>
+                <TableHead>PO</TableHead>
+                <TableHead>T&amp;C</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={7}
+                    className="py-12 text-center text-zinc-500"
+                  >
+                    {orders.length === 0
+                      ? "No orders yet. Start with a new quote."
+                      : "No orders match."}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                rows.map((o) => (
+                  <ClickableRow
+                    key={o.id}
+                    label={`Open ${o.order_number}`}
+                    onOpen={() => router.push(`/orders/${o.id}`)}
+                  >
+                    <TableCell className="font-mono text-[13.5px] font-medium text-brand-ink">
+                      {o.order_number}
+                    </TableCell>
+                    <TableCell className="text-zinc-700">
+                      {o.clients?.company_name ?? "—"}
+                    </TableCell>
+                    <TableCell className="max-w-[280px] truncate text-zinc-700">
+                      {o.equipment_label ?? "—"}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-zinc-700">
+                      {hireWindow(o.start_at, o.end_at)}
+                    </TableCell>
+                    <TableCell className="text-zinc-700">
+                      {o.purchase_order || "—"}
+                    </TableCell>
+                    <TableCell>
+                      {o.accepted_hire_agreement_at ? (
+                        <ToneBadge tone="ok">Accepted</ToneBadge>
+                      ) : (
+                        <ToneBadge tone="neutral">Pending</ToneBadge>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <OrderStatusPill status={o.status} />
+                    </TableCell>
+                  </ClickableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </TableFrame>
 
-  function openOrder(id: string) {
-    router.push(`/orders/${id}`);
+        <div className="flex flex-wrap items-center justify-between gap-3 px-7 pt-2 pb-7">
+          <span className="text-sm text-zinc-500 tabular-nums">
+            Showing {rows.length} of {visible.length}
+          </span>
+          <div className={cn("flex gap-2", pages <= 1 && "invisible")}>
+            <Button
+              variant="outline"
+              className={SA_BUTTON.outline}
+              disabled={current === 0}
+              onClick={() => setPage(current - 1)}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              className={SA_BUTTON.outline}
+              disabled={current >= pages - 1}
+              onClick={() => setPage(current + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      </Panel>
+    </>
+  );
+}
+
+/* ---------- quotes ---------- */
+
+const DATE = new Intl.DateTimeFormat("en-AU", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+function shortDate(iso: string | null | undefined) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "—" : DATE.format(d);
+}
+
+/** Quotes page: outstanding draft quotes with search, Start / End sorting and paging. */
+export function QuotesWorkspace({
+  quotes,
+  initialQuery,
+}: {
+  quotes: PipelineTableOrder[];
+  initialQuery: string;
+}) {
+  const router = useRouter();
+  const [query, setQuery] = useState(initialQuery);
+  const [sortKey, setSortKey] = useState<SortKey>("start_desc");
+  const [page, setPage] = useState(0);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return quotes
+      .filter(
+        (o) =>
+          !q ||
+          [o.order_number, o.clients?.company_name ?? ""].some((v) =>
+            v.toLowerCase().includes(q),
+          ),
+      )
+      .sort(bySort(sortKey));
+  }, [quotes, query, sortKey]);
+
+  const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const current = Math.min(page, pages - 1);
+  const rows = visible.slice(
+    current * PAGE_SIZE,
+    current * PAGE_SIZE + PAGE_SIZE,
+  );
+  // Fixed when the page opens, so validity doesn't flip between renders.
+  const [now] = useState(() => Date.now());
+
+  function toggle(field: "start" | "end") {
+    setSortKey((prev) =>
+      prev === `${field}_desc` ? `${field}_asc` : `${field}_desc`,
+    );
+    setPage(0);
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-[200px] flex-1 grid gap-1">
-          <label className="text-xs font-medium text-muted-foreground">
-            Search clients
-          </label>
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Client name or order #…"
-            className="h-9"
-          />
-        </div>
-        <div className="grid gap-1">
-          <label className="text-xs font-medium text-muted-foreground">
-            Status
-          </label>
-          <select
-            className="h-9 rounded-lg border border-input bg-white px-2 text-sm"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            {STATUS_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <p className="pb-2 text-xs text-muted-foreground tabular-nums">
-          Showing {visible.length} of {orders.length}
-        </p>
-      </div>
+    <>
+      <PageHeader
+        title="Quotes"
+        description="Outstanding draft quotes. Confirm one to send its stock to the yard."
+        actions={
+          <>
+            <span className="inline-flex h-10 items-center rounded-full border border-zinc-300 bg-white px-4 text-sm font-semibold text-brand-ink tabular-nums">
+              Draft {quotes.length}
+            </span>
+            <Button asChild variant="outline" className={SA_BUTTON.outline}>
+              <Link href="/pipeline">View all orders</Link>
+            </Button>
+            <Button asChild className={SA_BUTTON.primary}>
+              <Link href="/orders/new">New quote</Link>
+            </Button>
+          </>
+        }
+      />
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Order #</TableHead>
-            <TableHead>Client</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>
-              <button
-                type="button"
-                className="font-medium hover:text-foreground"
-                onClick={() => toggleSort("start")}
-              >
-                Start{sortMark("start")}
-              </button>
-            </TableHead>
-            <TableHead>
-              <button
-                type="button"
-                className="font-medium hover:text-foreground"
-                onClick={() => toggleSort("end")}
-              >
-                End{sortMark("end")}
-              </button>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {visible.length === 0 ? (
-            <TableRow>
-              <TableCell
-                colSpan={5}
-                className="py-8 text-center text-sm text-muted-foreground"
-              >
-                No orders match.
-              </TableCell>
-            </TableRow>
-          ) : (
-            visible.map((row) => (
-              <TableRow
-                key={row.id}
-                role="link"
-                tabIndex={0}
-                className="cursor-pointer transition-colors hover:bg-[#fafafa]"
-                onClick={() => openOrder(row.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    openOrder(row.id);
-                  }
+      <Panel>
+        <div className="flex flex-wrap items-end justify-between gap-4 px-7 pt-7 pb-5">
+          <label className="grid w-full gap-2 sm:w-[420px]">
+            <span className="text-sm font-medium text-brand-ink">
+              Search clients
+            </span>
+            <span className="relative">
+              <Search
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-zinc-400"
+              />
+              <Input
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(0);
                 }}
-              >
-                <TableCell className="font-medium">
-                  <Link
-                    href={`/orders/${row.id}`}
-                    className="brand-link"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {row.order_number}
-                  </Link>
-                </TableCell>
-                <TableCell>{row.clients?.company_name ?? "—"}</TableCell>
-                <TableCell>
-                  <Badge variant="secondary">
-                    {row.status.replaceAll("_", " ")}
-                  </Badge>
-                </TableCell>
-                <TableCell>{formatDateAu(row.start_at)}</TableCell>
-                <TableCell>{formatDateAu(row.end_at)}</TableCell>
+                placeholder="Client name or quote #"
+                className="h-11 rounded-lg bg-white pl-10 text-[15px]"
+              />
+            </span>
+          </label>
+          <span className="pb-3 text-sm text-zinc-500 tabular-nums">
+            Showing {visible.length} of {quotes.length}
+          </span>
+        </div>
+
+        <TableFrame className="px-7">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Quote</TableHead>
+                <TableHead>Client</TableHead>
+                <TableHead>Equipment</TableHead>
+                <TableHead>
+                  <SortHeader
+                    label="Start"
+                    active={sortKey.startsWith("start")}
+                    asc={sortKey === "start_asc"}
+                    onClick={() => toggle("start")}
+                  />
+                </TableHead>
+                <TableHead>
+                  <SortHeader
+                    label="End"
+                    active={sortKey.startsWith("end")}
+                    asc={sortKey === "end_asc"}
+                    onClick={() => toggle("end")}
+                  />
+                </TableHead>
+                <TableHead>PO</TableHead>
+                <TableHead>Valid until</TableHead>
+                <TableHead>T&amp;C</TableHead>
               </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
-    </div>
+            </TableHeader>
+            <TableBody>
+              {rows.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={8}
+                    className="py-12 text-center text-zinc-500"
+                  >
+                    {quotes.length === 0
+                      ? "No outstanding quotes. Start one with New quote."
+                      : "No quotes match."}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                rows.map((o) => {
+                  const expired = o.quote_valid_until
+                    ? new Date(o.quote_valid_until).getTime() < now
+                    : false;
+                  return (
+                    <ClickableRow
+                      key={o.id}
+                      label={`Open ${o.order_number}`}
+                      onOpen={() => router.push(`/orders/${o.id}`)}
+                    >
+                      <TableCell className="font-mono text-[13.5px] font-medium text-brand-ink">
+                        {o.order_number}
+                      </TableCell>
+                      <TableCell className="text-zinc-700">
+                        {o.clients?.company_name ?? "—"}
+                      </TableCell>
+                      <TableCell className="max-w-[260px] truncate text-zinc-700">
+                        {o.equipment_label ?? "—"}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-zinc-700">
+                        {shortDate(o.start_at)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-zinc-700">
+                        {shortDate(o.end_at)}
+                      </TableCell>
+                      <TableCell className="text-zinc-700">
+                        {o.purchase_order || "—"}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {expired ? (
+                          <ToneBadge tone="bad">Expired</ToneBadge>
+                        ) : (
+                          <span className="text-zinc-700">
+                            {shortDate(o.quote_valid_until)}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {o.accepted_hire_agreement_at ? (
+                          <ToneBadge tone="ok">Accepted</ToneBadge>
+                        ) : (
+                          <ToneBadge tone="neutral">Pending</ToneBadge>
+                        )}
+                      </TableCell>
+                    </ClickableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </TableFrame>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 px-7 pt-2 pb-7">
+          <span className="text-sm text-zinc-500 tabular-nums">
+            Page {current + 1} of {pages}
+          </span>
+          <div className={cn("flex gap-2", pages <= 1 && "invisible")}>
+            <Button
+              variant="outline"
+              className={SA_BUTTON.outline}
+              disabled={current === 0}
+              onClick={() => setPage(current - 1)}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              className={SA_BUTTON.outline}
+              disabled={current >= pages - 1}
+              onClick={() => setPage(current + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      </Panel>
+    </>
   );
 }

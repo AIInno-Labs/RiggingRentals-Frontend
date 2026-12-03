@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** Linked summary tile (same look as the ops dashboard pulse tiles). */
+/** Linked summary tile on the Overview page. */
 export function StatTile({
   label,
   value,
@@ -20,15 +20,19 @@ export function StatTile({
     <Link
       href={href}
       prefetch
-      className={cn(
-        "group block rounded-2xl border border-zinc-200 bg-white p-4 transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-brand/70 hover:shadow-md",
-        tone === "alert" && "border-destructive/30",
-        tone === "warn" && "border-brand/50",
-      )}
+      className="group block rounded-2xl border border-zinc-200 bg-white px-5 py-5 shadow-[0_4px_16px_rgba(17,17,17,0.05)] transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-brand/70 hover:shadow-md"
     >
-      <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</p>
-      <p className="mt-1 font-display text-3xl leading-tight font-semibold tabular-nums">{value}</p>
-      <p className="mt-1 text-xs text-muted-foreground group-hover:text-foreground">{hint}</p>
+      <p className="text-xs font-semibold tracking-[0.08em] text-zinc-500 uppercase">{label}</p>
+      <p
+        className={cn(
+          "mt-2 font-display text-[40px] leading-none font-semibold tabular-nums text-brand-ink",
+          tone === "alert" && "text-[#b54708]",
+          tone === "warn" && "text-[#b54708]",
+        )}
+      >
+        {value}
+      </p>
+      <p className="mt-2 truncate text-sm text-zinc-600 group-hover:text-brand-ink">{hint}</p>
     </Link>
   );
 }

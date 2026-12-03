@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ConfirmHireDialog } from "@/features/orders/components/confirm-hire-dialog";
 import { toast } from "sonner";
+import { ChevronDown } from "lucide-react";
+import { SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
 
 export function OrderDocumentsMenu({
   orderId,
@@ -28,8 +30,8 @@ export function OrderDocumentsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm" variant="outline">
-          Documents
+        <Button variant="outline" className={SA_BUTTON.outline}>
+          Documents <ChevronDown className="size-4" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-[12rem]">
@@ -104,11 +106,7 @@ export function OrderConfirmCta({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button
-        size="sm"
-        className="bg-[#f5d400] text-[#111111] hover:bg-[#e6c600]"
-        onClick={() => setOpen(true)}
-      >
+      <Button className={SA_BUTTON.primary} onClick={() => setOpen(true)}>
         Confirm & send to workshop
       </Button>
       <ConfirmHireDialog

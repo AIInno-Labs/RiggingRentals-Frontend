@@ -83,6 +83,8 @@ export function useOrganizationControls() {
     openEdit: (o: Organization) => openForm(o),
     toggleActive,
     pending,
+    /** Changes after a save, so inline detail views can reload. */
+    reloadKey,
     overlays,
   };
 }

@@ -128,6 +128,16 @@
   animation: rise-in 0.4s ease-out both;
 }
 
+/* Thin top bar while a page re-loads its data (lib/data/client-page.tsx). */
+@keyframes page-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin, .animate-pulse, [class*="page-progress"] { animation-duration: 2.4s; }
+}
+
 .anim-rise-delay-1 { animation-delay: 0.04s; }
 .anim-rise-delay-2 { animation-delay: 0.08s; }
 .anim-rise-delay-3 { animation-delay: 0.12s; }
@@ -196,4 +206,24 @@
 }
 .sidebar-scroll:hover::-webkit-scrollbar-thumb {
   background: #3f3f46;
+}
+
+/* Horizontal scroll areas inside cards (e.g. the yard grid): slim rounded bar in the brand greys. */
+.yard-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #c4c4c9 #f4f4f5;
+}
+.yard-scroll::-webkit-scrollbar {
+  height: 8px;
+}
+.yard-scroll::-webkit-scrollbar-track {
+  background: #f4f4f5;
+  border-radius: 9999px;
+}
+.yard-scroll::-webkit-scrollbar-thumb {
+  background: #c4c4c9;
+  border-radius: 9999px;
+}
+.yard-scroll::-webkit-scrollbar-thumb:hover {
+  background: #111111;
 }

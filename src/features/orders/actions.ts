@@ -63,7 +63,9 @@ export async function updateLineNotesAction(
     return fail("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid");
   }
   try {
-    return ok(await saveQuoteLineNotes(parsed.data.order_item_id, parsed.data.line_notes));
+    return ok(
+      await saveQuoteLineNotes(parsed.data.order_item_id, parsed.data.line_notes, parsed.data.order_id),
+    );
   } catch (error) {
     return fromApi(error, "Could not save line notes");
   }

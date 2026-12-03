@@ -3,12 +3,14 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
-import { NativeSelect } from "@/features/super-admin/components/common/form-parts";
+import { PendingLabel, Spinner } from "@/components/spinner";
+import { ToneBadge } from "@/features/super-admin/components/common/badges";
+import { NativeSelect, ToggleSwitch } from "@/features/super-admin/components/common/form-parts";
+import { EmptyState, PageHeader, Panel, SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
 import { saveOrgParameterAction } from "@/features/org-admin/actions";
+import { cn } from "@/lib/utils";
 
 /** One org-editable setting, prepared on the server (secrets arrive masked). */
 export type OrgParameterView = {
@@ -28,36 +30,40 @@ export function OrgParameters({ parameters }: { parameters: OrgParameterView[] }
   const groups = [...new Set(parameters.map((p) => p.group))];
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="font-display text-2xl font-semibold">Parameters</h2>
-        <p className="text-sm text-muted-foreground">
-          Settings your platform administrator lets your organization change. Until you save your own value, the
-          platform default is used.
-        </p>
-      </div>
+    <div>
+      <PageHeader
+        eyebrow="Organization"
+        title="Parameters"
+        description="Settings your platform administrator lets your organization change. Until you save your own value, the platform default is used."
+      />
 
       {parameters.length === 0 ? (
-        <p className="steel-panel rounded-2xl px-4 py-6 text-center text-sm text-muted-foreground">
-          There are no settings your organization can change yet.
-        </p>
+        <Panel>
+          <EmptyState>There are no settings your organization can change yet.</EmptyState>
+        </Panel>
       ) : (
-        groups.map((group) => (
-          <section key={group} className="steel-panel rounded-2xl p-4">
-            <h3 className="mb-3 text-sm font-semibold">{group}</h3>
-            <div className="divide-y divide-zinc-200">
-              {parameters
-                .filter((p) => p.group === group)
-                .map((p) => (
-                  <ParameterRow key={p.name} parameter={p} />
-                ))}
-            </div>
-          </section>
-        ))
+        <div className="grid gap-6">
+          {groups.map((group) => (
+            <Panel key={group} className="px-7 pt-6 pb-2">
+              <h3 className="border-b border-zinc-200 pb-4 font-display text-[24px] leading-tight font-semibold text-brand-ink">
+                {group}
+              </h3>
+              <div className="divide-y divide-zinc-200">
+                {parameters
+                  .filter((p) => p.group === group)
+                  .map((p) => (
+                    <ParameterRow key={p.name} parameter={p} />
+                  ))}
+              </div>
+            </Panel>
+          ))}
+        </div>
       )}
     </div>
   );
 }
+
+const CONTROL = "h-11 min-w-0 flex-1 rounded-lg bg-white px-3.5 text-[15px]";
 
 function ParameterRow({ parameter: p }: { parameter: OrgParameterView }) {
   const router = useRouter();
@@ -79,37 +85,32 @@ function ParameterRow({ parameter: p }: { parameter: OrgParameterView }) {
   }
 
   return (
-    <div className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:items-center sm:gap-4">
-      <div>
-        <p className="text-sm font-medium">
-          {p.label}{" "}
-          {p.inherited ? (
-            <Badge variant="outline" className="ml-1 align-middle text-[11px]">
-              Platform default
-            </Badge>
-          ) : (
-            <Badge variant="secondary" className="ml-1 align-middle text-[11px]">
-              Your value
-            </Badge>
-          )}
+    <div className="grid gap-3 py-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)] lg:items-center lg:gap-6">
+      <div className="min-w-0">
+        <p className="flex flex-wrap items-center gap-2 text-[16px] font-semibold text-brand-ink">
+          {p.label}
+          <ToneBadge tone={p.inherited ? "neutral" : "brand"} className="m-0">
+            {p.inherited ? "Platform default" : "Your value"}
+          </ToneBadge>
         </p>
-        <p className="font-mono text-[11px] text-muted-foreground">{p.name}</p>
-        {p.hint ? <p className="mt-0.5 text-xs text-muted-foreground">{p.hint}</p> : null}
+        <p className="mt-1 font-mono text-[13px] text-zinc-500">{p.name}</p>
+        {p.hint ? <p className="mt-1 text-[13px] text-zinc-500">{p.hint}</p> : null}
       </div>
 
       {p.type === "boolean" ? (
-        <div className="flex items-center gap-2">
-          <Switch
+        <div className="flex items-center gap-3 lg:justify-end">
+          {pending ? <Spinner className="text-zinc-500" /> : null}
+          <ToggleSwitch
             checked={p.value === "true"}
             disabled={pending}
             onCheckedChange={(checked) => save(checked ? "true" : "false")}
             aria-label={p.label}
           />
-          <span className="text-sm text-muted-foreground">{p.value === "true" ? "On" : "Off"}</span>
+          <span className="w-7 text-[15px] text-zinc-600">{p.value === "true" ? "On" : "Off"}</span>
         </div>
       ) : (
         <form
-          className="flex gap-2"
+          className="flex gap-3"
           onSubmit={(e) => {
             e.preventDefault();
             save(value);
@@ -117,7 +118,7 @@ function ParameterRow({ parameter: p }: { parameter: OrgParameterView }) {
         >
           {p.type === "select" ? (
             <NativeSelect
-              className="min-w-0 flex-1"
+              className={CONTROL}
               value={value}
               disabled={pending}
               onChange={(e) => setValue(e.target.value)}
@@ -132,18 +133,18 @@ function ParameterRow({ parameter: p }: { parameter: OrgParameterView }) {
             </NativeSelect>
           ) : (
             <Input
-              className="min-w-0 flex-1"
+              className={cn(CONTROL, p.type === "secret" && "font-mono")}
               type={p.type === "secret" ? "password" : p.type === "number" ? "number" : "text"}
               value={value}
-              placeholder={p.type === "secret" ? (p.hasValue ? `${p.value} — type to replace` : "Not set") : ""}
+              placeholder={p.type === "secret" ? (p.hasValue ? `${p.value}  — type to replace` : "Not set") : ""}
               autoComplete="off"
               disabled={pending}
               onChange={(e) => setValue(e.target.value)}
               aria-label={p.label}
             />
           )}
-          <Button type="submit" size="sm" disabled={pending || !dirty}>
-            Save
+          <Button type="submit" variant="outline" className={cn(SA_BUTTON.outline, "h-11 px-5")} disabled={pending || !dirty}>
+            <PendingLabel pending={pending}>Save</PendingLabel>
           </Button>
         </form>
       )}

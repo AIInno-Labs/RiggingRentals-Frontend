@@ -7,7 +7,7 @@ import { QUERY } from "@/features/super-admin/constants/routes";
 import type { OrganizationOption, ScopeMode } from "@/features/super-admin/types";
 
 /**
- * Platform / Organization switch. Choosing Organization reveals an
+ * Platform / One organization switch. Choosing an organization reveals an
  * organization picker. The choice lives in the URL (?scope=&org=).
  */
 export function ScopeBar({
@@ -24,30 +24,29 @@ export function ScopeBar({
   const { update } = useUrlParams();
 
   return (
-    <div className="steel-panel mb-4 flex flex-wrap items-end gap-x-4 gap-y-3 rounded-2xl px-4 py-3">
-      <div className="grid min-w-0 gap-1.5">
-        <span className="text-xs leading-none font-medium tracking-wide text-muted-foreground uppercase">{COPY.scope.label}</span>
-        <Segmented<ScopeMode>
-          ariaLabel={COPY.scope.label}
-          value={mode}
-          options={[
-            { value: "platform", label: COPY.scope.platform },
-            { value: "organization", label: COPY.scope.organization },
-          ]}
-          onChange={(next) =>
-            update({ [QUERY.scope]: next === "platform" ? null : next, [QUERY.organization]: next === "platform" ? null : organizationId })
-          }
-        />
-      </div>
+    <div className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl border border-zinc-200 bg-white px-6 py-4 shadow-[0_4px_16px_rgba(17,17,17,0.05)]">
+      <span className="text-xs font-semibold tracking-[0.08em] text-zinc-500 uppercase">{COPY.scope.label}</span>
+      <Segmented<ScopeMode>
+        size="lg"
+        ariaLabel={COPY.scope.label}
+        value={mode}
+        options={[
+          { value: "platform", label: COPY.scope.platform },
+          { value: "organization", label: COPY.scope.organization },
+        ]}
+        onChange={(next) =>
+          update({ [QUERY.scope]: next === "platform" ? null : next, [QUERY.organization]: next === "platform" ? null : organizationId })
+        }
+      />
 
       {mode === "organization" ? (
-        <div className="grid w-full min-w-0 gap-1.5 sm:w-auto">
-          <label htmlFor="scope-org" className="text-xs leading-none font-medium tracking-wide text-muted-foreground uppercase">
+        <>
+          <label htmlFor="scope-org" className="sr-only">
             {COPY.scope.organizationLabel}
           </label>
           <NativeSelect
             id="scope-org"
-            className="w-full sm:w-[280px]"
+            className="h-10 w-full px-3 text-[15px] sm:w-[280px]"
             value={organizationId ?? ""}
             onChange={(e) => update({ [QUERY.organization]: e.target.value || null })}
           >
@@ -59,12 +58,10 @@ export function ScopeBar({
               </option>
             ))}
           </NativeSelect>
-        </div>
+        </>
       ) : null}
 
-      <p className="flex-[1_1_240px] pb-2 text-[12.5px] text-muted-foreground">
-        {mode === "platform" ? note.platform : note.organization}
-      </p>
+      <p className="flex-[1_1_260px] text-sm text-zinc-600">{mode === "platform" ? note.platform : note.organization}</p>
     </div>
   );
 }
