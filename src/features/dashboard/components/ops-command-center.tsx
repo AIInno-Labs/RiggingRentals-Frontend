@@ -263,26 +263,25 @@ function WeekBars({ weeks }: { weeks: { week_start: string; dateLabel: string; t
   );
 }
 
-const ORDER_STATUS: Record<string, { label: string; tone: Tone }> = {
-  draft: { label: "Draft", tone: "neutral" },
-  quoted: { label: "Quoted", tone: "neutral" },
-  confirmed: { label: "Confirmed", tone: "ok" },
-  pre_pick: { label: "Picking", tone: "brand" },
-  dispatched: { label: "On hire", tone: "brand" },
-  on_hire: { label: "On hire", tone: "brand" },
-  off_rent_pending: { label: "Off-hire due", tone: "warn" },
-  returned: { label: "Returned", tone: "neutral" },
-  invoiced: { label: "Invoiced", tone: "ok" },
-  cancelled: { label: "Cancelled", tone: "off" },
-  on_stop: { label: "On stop", tone: "bad" },
+/** Pill colour per status; the text is the status exactly as the backend sends it. */
+const ORDER_STATUS_TONE: Record<string, Tone> = {
+  draft: "neutral",
+  quoted: "neutral",
+  confirmed: "ok",
+  pre_pick: "brand",
+  dispatched: "brand",
+  on_hire: "brand",
+  off_rent_pending: "warn",
+  returned: "neutral",
+  invoiced: "ok",
+  cancelled: "off",
+  on_stop: "bad",
 };
 
 function OrderStatus({ status }: { status: string }) {
-  const known = ORDER_STATUS[status.toLowerCase()];
-  const label = known?.label ?? status.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
   return (
-    <ToneBadge tone={known?.tone ?? "neutral"} className="m-0">
-      {label}
+    <ToneBadge tone={ORDER_STATUS_TONE[status.toLowerCase()] ?? "neutral"} className="m-0">
+      {status.replace(/_/g, " ")}
     </ToneBadge>
   );
 }

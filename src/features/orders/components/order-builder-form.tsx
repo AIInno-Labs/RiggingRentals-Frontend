@@ -1263,6 +1263,62 @@ export function OrderBuilderForm({
                 })}
               </div>
             </Panel>
+
+            <Panel>
+              <div className="px-7 pt-7 pb-6">
+                <h3 className="mb-5 font-display text-[24px] leading-tight font-semibold text-brand-ink">
+                  Extras &amp; notes
+                </h3>
+                <div className="grid grid-cols-2 gap-x-4 sm:max-w-[480px]">
+                  <Field label="Security deposit" htmlFor="q-deposit">
+                    <MoneyInput
+                      id="q-deposit"
+                      value={deposit}
+                      onChange={(raw) => setDeposit(clampNonNeg(raw, deposit))}
+                    />
+                  </Field>
+                  <Field label="Fuel surcharge" htmlFor="q-fuel">
+                    <MoneyInput
+                      id="q-fuel"
+                      value={fuel}
+                      onChange={(raw) => setFuel(clampNonNeg(raw, fuel))}
+                    />
+                  </Field>
+                </div>
+                <div className="flex flex-wrap gap-x-8 gap-y-3">
+                  <BrandCheckbox
+                    checked={deliveryRequired}
+                    onChange={setDeliveryRequired}
+                    label="Delivery required"
+                  />
+                  <BrandCheckbox
+                    checked={pickupRequired}
+                    onChange={setPickupRequired}
+                    label="Pickup required"
+                  />
+                  <BrandCheckbox
+                    checked={damageWaiver}
+                    onChange={setDamageWaiver}
+                    label="Damage waiver"
+                  />
+                </div>
+                <div className="mt-5 border-t border-zinc-200 pt-5">
+                  <Field
+                    label="Quote notes"
+                    htmlFor="q-notes"
+                    hint="Shown on the quotation and the picking slip"
+                  >
+                    <Textarea
+                      id="q-notes"
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      rows={2}
+                      className="min-h-16 rounded-xl bg-white px-4 py-3 text-[15px]"
+                    />
+                  </Field>
+                </div>
+              </div>
+            </Panel>
           </div>
 
           {/* ---- right column ---- */}
@@ -1348,64 +1404,7 @@ export function OrderBuilderForm({
                 ) : null}
               </div>
             </Panel>
-
-            <Panel>
-              <div className="px-7 pt-7 pb-6">
-                <h3 className="mb-5 font-display text-[24px] leading-tight font-semibold text-brand-ink">
-                  Extras &amp; notes
-                </h3>
-                <div className="grid grid-cols-2 gap-x-3">
-                  <Field label="Security deposit" htmlFor="q-deposit">
-                    <MoneyInput
-                      id="q-deposit"
-                      value={deposit}
-                      onChange={(raw) => setDeposit(clampNonNeg(raw, deposit))}
-                    />
-                  </Field>
-                  <Field label="Fuel surcharge" htmlFor="q-fuel">
-                    <MoneyInput
-                      id="q-fuel"
-                      value={fuel}
-                      onChange={(raw) => setFuel(clampNonNeg(raw, fuel))}
-                    />
-                  </Field>
-                </div>
-                <div className="grid gap-3">
-                  <BrandCheckbox
-                    checked={deliveryRequired}
-                    onChange={setDeliveryRequired}
-                    label="Delivery required"
-                  />
-                  <BrandCheckbox
-                    checked={pickupRequired}
-                    onChange={setPickupRequired}
-                    label="Pickup required"
-                  />
-                  <BrandCheckbox
-                    checked={damageWaiver}
-                    onChange={setDamageWaiver}
-                    label="Damage waiver"
-                  />
-                </div>
-              </div>
-            </Panel>
           </div>
-        </div>
-
-        <div className="mt-6">
-          <Field
-            label="Quote notes"
-            htmlFor="q-notes"
-            hint="Shown on the quotation and the picking slip"
-          >
-            <Textarea
-              id="q-notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              rows={2}
-              className="min-h-12 rounded-xl bg-white px-4 py-3 text-[15px]"
-            />
-          </Field>
         </div>
       </form>
 

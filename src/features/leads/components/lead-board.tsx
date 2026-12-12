@@ -252,7 +252,7 @@ export function LeadsWorkspace({
       )}
 
       <Dialog open={!wide && logOpen} onOpenChange={setLogOpen}>
-        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-2xl border-zinc-200 p-0 shadow-[0_24px_64px_rgba(17,17,17,0.18)] sm:max-w-[640px]">
+        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-clip rounded-2xl border-zinc-200 p-0 shadow-[0_24px_64px_rgba(17,17,17,0.18)] sm:max-w-[640px]">
           <DialogHeader className="gap-1.5 border-b border-zinc-200 px-7 pt-6 pr-14 pb-5 text-left">
             <span
               aria-hidden

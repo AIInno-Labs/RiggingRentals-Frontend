@@ -6,7 +6,7 @@ import { listOrderLines, listOrders } from "@/features/ops/api/orders-api";
 import {
   OrdersWorkspace,
   QuotesWorkspace,
-  tabForStatus,
+  statusFilterFrom,
 } from "@/features/orders/components/order-pipeline-table";
 import { OrdersSkeleton } from "@/features/super-admin/components/common/skeletons";
 
@@ -69,7 +69,7 @@ async function PipelinePage({
     <OrdersWorkspace
       orders={orders}
       leadCount={leadCount}
-      initialTab={tabForStatus(focusStatus)}
+      initialTab={statusFilterFrom(focusStatus)}
       initialQuery={q}
     />
   );

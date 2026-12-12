@@ -52,7 +52,7 @@ export function FormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-2xl border-zinc-200 p-0 shadow-[0_24px_64px_rgba(17,17,17,0.18)] sm:max-w-[600px]">
+      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-clip rounded-2xl border-zinc-200 p-0 shadow-[0_24px_64px_rgba(17,17,17,0.18)] sm:max-w-[600px]">
         <form noValidate onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <DialogHeader className="gap-1.5 border-b border-zinc-200 px-7 pt-6 pr-14 pb-5 text-left">
             <span aria-hidden className="mb-1 block h-1 w-10 rounded-full bg-brand" />
