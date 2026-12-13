@@ -272,6 +272,7 @@ const ORDER_STATUS_TONE: Record<string, Tone> = {
   dispatched: "brand",
   on_hire: "brand",
   off_rent_pending: "warn",
+  partially_returned: "warn",
   returned: "neutral",
   invoiced: "ok",
   cancelled: "off",

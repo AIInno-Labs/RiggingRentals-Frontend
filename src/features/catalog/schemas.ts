@@ -65,6 +65,6 @@ export const updateAssetCertSchema = z.object({
   certificate_type: z.string().default("LOLER"),
   certificate_expires_at: z.string().nullable().optional(),
   next_inspection_at: z.string().nullable().optional(),
-  certificate_file_path: z.string().optional(),
-  certificate_file_name: z.string().optional(),
+  /** Set to link (or null to unlink) the certificate file; leave out to keep the current one. */
+  certificate_document_id: z.string().guid().nullable().optional(),
 });

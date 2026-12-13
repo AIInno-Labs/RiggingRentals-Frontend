@@ -22,6 +22,7 @@ import { ClickableRow } from "@/features/super-admin/components/common/clickable
 import { createUserAction, disableUserAction, loadUserAction, updateUserAction } from "@/features/org-admin/actions";
 import { landingForRoleCode } from "@/features/org-admin/permissions";
 import type { OrgRole, OrgUser } from "@/features/ops/api/org-admin-api";
+import { PeopleTabs } from "@/features/org-admin/components/yard-staff-manager";
 
 type Mode = { kind: "add" } | { kind: "edit"; user: OrgUser } | null;
 
@@ -29,10 +30,13 @@ export function UsersManager({
   users,
   roles,
   currentUserId,
+  staffCount,
 }: {
   users: OrgUser[];
   roles: OrgRole[];
   currentUserId: string;
+  /** Active yard staff, for the tab label. */
+  staffCount?: number;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(null);
@@ -68,6 +72,7 @@ export function UsersManager({
           </Button>
         }
       />
+      <PeopleTabs active="logins" loginCount={users.filter((u) => u.enabled).length} staffCount={staffCount} />
 
       {roles.length === 0 ? (
         <Note className="mb-6 text-sm">Create a role first (Organization → Roles), then add users to it.</Note>

@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectBox } from "@/components/ui/select-box";
 import { useState, useTransition } from "react";
 import {
   createAssetAction,
@@ -86,12 +87,12 @@ export function CatalogForm({
       <Field label="SKU" name="sku" required defaultValue={initial?.sku} />
       <div className="grid min-w-0 gap-1">
         <Label htmlFor="category">Category</Label>
-        <select
+        <SelectBox
           id="category"
           name="category"
           required
           disabled={pending}
-          className="h-8 w-full min-w-0 max-w-full rounded-lg border border-input bg-transparent px-2 text-sm"
+          className="w-full"
           defaultValue={initial?.category ?? ""}
         >
           <option value="" disabled>
@@ -102,7 +103,7 @@ export function CatalogForm({
               {c}
             </option>
           ))}
-        </select>
+        </SelectBox>
       </div>
       <Field label="Name" name="name" required defaultValue={initial?.name} />
       <Field label="Description" name="description" defaultValue={initial?.description} />
@@ -164,20 +165,21 @@ export function AssetForm({
     >
       <div className="grid min-w-0 gap-1">
         <Label htmlFor="catalog_id">Catalog model</Label>
-        <select
+        <SelectBox
           id="catalog_id"
           name="catalog_id"
           required
           disabled={pending}
-          className="h-8 w-full min-w-0 max-w-full rounded-lg border border-input bg-transparent px-2 text-sm"
+          className="w-full"
+          placeholder="Select a model…"
         >
-          <option value="">Select…</option>
+          <option value="" disabled>Select a model…</option>
           {catalogOptions.map((o) => (
             <option key={o.id} value={o.id}>
               {o.label}
             </option>
           ))}
-        </select>
+        </SelectBox>
       </div>
       <Field label="RRP Number" name="serial_number" placeholder="e.g. RRP-0104" required />
       <Field label="Certificate #" name="certificate_number" />

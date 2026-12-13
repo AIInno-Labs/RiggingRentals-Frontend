@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectBox } from "@/components/ui/select-box";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateOrderStatusAction } from "@/features/orders/actions";
@@ -221,8 +222,8 @@ export function OrderKanban({
           <label className="text-xs font-medium text-muted-foreground">
             Filter stage
           </label>
-          <select
-            className="h-9 rounded-lg border border-input bg-white/70 px-2 text-sm"
+          <SelectBox
+            className="min-w-[12rem]"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
@@ -235,14 +236,14 @@ export function OrderKanban({
                 {c.title}
               </option>
             ))}
-          </select>
+          </SelectBox>
         </div>
         <div className="grid gap-1">
           <label className="text-xs font-medium text-muted-foreground">
             Sort
           </label>
-          <select
-            className="h-9 rounded-lg border border-input bg-white/70 px-2 text-sm"
+          <SelectBox
+            className="min-w-[12rem]"
             value={sortKey}
             onChange={(e) => setSortKey(e.target.value as SortKey)}
           >
@@ -251,7 +252,7 @@ export function OrderKanban({
             <option value="start_soon">Start date · soonest</option>
             <option value="company_az">Company A–Z</option>
             <option value="company_za">Company Z–A</option>
-          </select>
+          </SelectBox>
         </div>
         <p className="pb-1 text-xs text-muted-foreground">
           Showing {filtered.length} of {orders.length}

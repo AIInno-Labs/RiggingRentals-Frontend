@@ -1,4 +1,4 @@
-import { ACTIVE_ORDER_STATUSES, type OrderStatus } from "@/features/domain/types";
+import { ACTIVE_ORDER_STATUSES, ORDER_STATUSES, type OrderStatus } from "@/features/domain/types";
 import { ApiError } from "@/features/super-admin/api/contract";
 import { request } from "@/features/super-admin/api/http/client";
 import { getClient, listClients, type ApiClientRow } from "@/features/ops/api/rental-api";
@@ -9,8 +9,10 @@ import { getClient, listClients, type ApiClientRow } from "@/features/ops/api/re
  * shape onto the order rows the desk and workshop pages already render.
  *
  * Quote stage → desk status: draft/sent/accepted stay "draft" (still editable),
- * converted is "confirmed", declined/expired are "cancelled".
- * Serial assignment and later workshop stages have no API yet.
+ * declined/expired are "cancelled". A converted quote has an order, and shows
+ * that order's real status from GET /orders (confirmed, pre_pick, dispatched,
+ * off_rent_pending, partially_returned, returned, invoiced, cancelled) — the
+ * workshop moves it along; the desk only shows it.
  */
 
 /* ---------- row types (shape the pages already use) ---------- */
@@ -32,16 +34,66 @@ export type OrderListRow = {
   hire_accepted_by: string;
   quote_valid_until: string | null;
   created_at: string;
+  /** Every serial picked (a pre pick order then shows "ready to dispatch"). */
+  fully_picked: boolean;
+  /** The workshop order (GET /orders/{id}) once the quote is converted. */
+  workshop_order_id: string | null;
 };
+
+/* ---------- order status (from /orders) ---------- */
+
+/** What the desk needs from a converted quote's order. */
+type OrderFact = { orderId: string; status: OrderStatus; fullyPicked: boolean; cancelledReason: string | null };
+
+type BackendOrderSummary = {
+  id: string;
+  quoteId: string | null;
+  status: string | null;
+  cancelledReason?: string | null;
+  lines?: { qty: number | null; assets?: unknown[] | null }[] | null;
+};
+
+/**
+ * GET /orders (every page) → facts per quote id. Users without ORDER_READ (or
+ * an API error) get an empty map, and converted quotes then show "confirmed".
+ */
+async function loadOrderFacts(): Promise<Map<string, OrderFact>> {
+  const facts = new Map<string, OrderFact>();
+  let orders: BackendOrderSummary[];
+  try {
+    orders = await listAll<BackendOrderSummary>("/orders");
+  } catch {
+    return facts;
+  }
+  const known = new Set<string>(ORDER_STATUSES);
+  for (const order of orders) {
+    if (!order.quoteId) continue;
+    const status = (order.status ?? "").toLowerCase();
+    facts.set(order.quoteId, {
+      orderId: order.id,
+      status: known.has(status) ? (status as OrderStatus) : "confirmed",
+      fullyPicked: (order.lines ?? []).every((line) => (line.assets?.length ?? 0) >= (line.qty ?? 0)),
+      cancelledReason: order.cancelledReason ?? null,
+    });
+  }
+  return facts;
+}
+
+/** Desk status of a quote: its order's real status once converted. */
+function statusOf(quote: BackendQuote, facts: Map<string, OrderFact>): OrderStatus {
+  const base = toOrderStatus(quote.status);
+  if (base !== "confirmed") return base;
+  return facts.get(quote.id)?.status ?? base;
+}
 
 /* ---------- reads ---------- */
 
-/** GET /quotes, joined to customers for the company name. */
+/** GET /quotes, joined to customers for the company name and to /orders for the real status. */
 export async function listOrders(): Promise<OrderListRow[]> {
-  const [quotes, clients] = await Promise.all([listQuoteDtos(), listClients()]);
+  const [quotes, clients, facts] = await Promise.all([listQuoteDtos(), listClients(), loadOrderFacts()]);
   const byId = new Map(clients.map((client) => [client.id, client]));
   return quotes
-    .map((quote) => toListRow(quote, quote.customerId ? byId.get(quote.customerId) : undefined))
+    .map((quote) => toListRow(quote, quote.customerId ? byId.get(quote.customerId) : undefined, facts))
     .sort((a, b) => b.order_number.localeCompare(a.order_number));
 }
 
@@ -77,13 +129,13 @@ export type BookedLineRow = {
   };
 };
 
-/** Quote lines that hold stock: draft and confirmed quotes with a model and hire dates. */
+/** Lines that hold stock: converted orders (not quotes) with a model and hire dates. */
 export async function listBookedLines(): Promise<BookedLineRow[]> {
-  const [quotes, clients] = await Promise.all([listQuoteDtos(), listClients()]);
+  const [quotes, clients, facts] = await Promise.all([listQuoteDtos(), listClients(), loadOrderFacts()]);
   const byId = new Map(clients.map((client) => [client.id, client]));
   const rows: BookedLineRow[] = [];
   for (const quote of quotes) {
-    const status = toOrderStatus(quote.status);
+    const status = statusOf(quote, facts);
     if (!ACTIVE_ORDER_STATUSES.includes(status) || !quote.hireStart || !quote.hireEnd) continue;
     const client = quote.customerId ? byId.get(quote.customerId) : undefined;
     for (const line of quote.lines ?? []) {
@@ -175,6 +227,12 @@ export type OrderRecord = {
   delivery_required: boolean;
   pickup_required: boolean;
   clients: OrderClient | null;
+  /** Every serial picked (a pre pick order then shows "ready to dispatch"). */
+  fully_picked: boolean;
+  /** The workshop order (GET /orders/{id}) once the quote is converted. */
+  workshop_order_id: string | null;
+  /** Why the order was cancelled (cancelled orders only). */
+  cancelled_reason: string | null;
 };
 
 export type OrderCatalogRef = {
@@ -226,21 +284,14 @@ export type AssignmentRecord = {
   } | null;
 };
 
-export type AttachmentRecord = {
-  id: string;
-  kind: string;
-  storage_path: string;
-  created_at: string;
-};
-
 export type OrderDetail = {
   order: OrderRecord;
   items: OrderItemRecord[];
+  /** Always empty here; the desk reads serials from GET /orders/{id} (workshop-api getOrder). */
   assignments: AssignmentRecord[];
-  attachments: AttachmentRecord[];
 };
 
-/** GET /quotes/{id}. Missing quote returns null. Assignments stay empty — no serial API yet. */
+/** GET /quotes/{id}. Missing quote returns null. Files come from /documents, serials from GET /orders/{id}. */
 export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
   let quote: BackendQuote;
   try {
@@ -249,40 +300,21 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
     if (error instanceof ApiError && error.code === "NOT_FOUND") return null;
     throw error;
   }
-  const client = quote.customerId ? await getClient(quote.customerId) : null;
-  return toDetail(quote, client);
-}
-
-/** Statuses the workshop floor works on (pick, on rent, returns). */
-export const WORKSHOP_ORDER_STATUSES = ["confirmed", "pre_pick", "dispatched", "off_rent_pending"] as const;
-
-/**
- * Orders on the workshop floor, each with its lines and assigned serials.
- * TODO(backend): GET /orders?status=confirmed,pre_pick,dispatched,off_rent_pending (with lines + assignments)
- */
-export async function listWorkshopJobs(): Promise<OrderDetail[]> {
-  return listOrderDetailsByStatus(WORKSHOP_ORDER_STATUSES);
-}
-
-/**
- * Last order each asset came back from (for the turnaround / inspection bay).
- * TODO(backend): GET /order-line-assets?assetId=…&returned=true
- */
-export async function listLastReturnsByAsset(
-  assetIds: string[],
-): Promise<Map<string, { order_number: string; client_name: string | null }>> {
-  void assetIds;
-  return new Map();
+  const [client, facts] = await Promise.all([
+    quote.customerId ? getClient(quote.customerId) : Promise.resolve(null),
+    quote.orderId ? loadOrderFacts() : Promise.resolve(new Map<string, OrderFact>()),
+  ]);
+  return toDetail(quote, client, facts);
 }
 
 /** Quotes whose desk status is one of `statuses`, with their lines. */
 export async function listOrderDetailsByStatus(statuses: readonly OrderStatus[]): Promise<OrderDetail[]> {
   const wanted = new Set<OrderStatus>(statuses);
-  const [quotes, clients] = await Promise.all([listQuoteDtos(), listClients()]);
+  const [quotes, clients, facts] = await Promise.all([listQuoteDtos(), listClients(), loadOrderFacts()]);
   const byId = new Map(clients.map((client) => [client.id, client]));
   return quotes
-    .filter((quote) => wanted.has(toOrderStatus(quote.status)))
-    .map((quote) => toDetail(quote, quote.customerId ? byId.get(quote.customerId) ?? null : null));
+    .filter((quote) => wanted.has(statusOf(quote, facts)))
+    .map((quote) => toDetail(quote, quote.customerId ? byId.get(quote.customerId) ?? null : null, facts));
 }
 
 /* ---------- quote writes (the desk "order" form saves a quote) ---------- */
@@ -522,11 +554,14 @@ async function listQuoteDtos(): Promise<BackendQuote[]> {
   return listAll<BackendQuote>("/quotes");
 }
 
-function toListRow(quote: BackendQuote, client: ApiClientRow | undefined): OrderListRow {
+function toListRow(quote: BackendQuote, client: ApiClientRow | undefined, facts: Map<string, OrderFact>): OrderListRow {
+  const fact = facts.get(quote.id);
   return {
     id: quote.id,
     order_number: displayNumber(quote),
-    status: toOrderStatus(quote.status),
+    status: statusOf(quote, facts),
+    fully_picked: fact?.fullyPicked ?? false,
+    workshop_order_id: fact?.orderId ?? quote.orderId ?? null,
     start_at: text(quote.hireStart),
     end_at: text(quote.hireEnd),
     jobsite_name: text(quote.jobsite),
@@ -553,12 +588,16 @@ function toClient(client: ApiClientRow | null): OrderClient | null {
   };
 }
 
-function toDetail(quote: BackendQuote, client: ApiClientRow | null): OrderDetail {
+function toDetail(quote: BackendQuote, client: ApiClientRow | null, facts: Map<string, OrderFact>): OrderDetail {
+  const fact = facts.get(quote.id);
   return {
     order: {
       id: quote.id,
       order_number: displayNumber(quote),
-      status: toOrderStatus(quote.status),
+      status: statusOf(quote, facts),
+      fully_picked: fact?.fullyPicked ?? false,
+      workshop_order_id: fact?.orderId ?? quote.orderId ?? null,
+      cancelled_reason: fact?.cancelledReason ?? null,
       client_id: quote.customerId,
       start_at: text(quote.hireStart),
       end_at: text(quote.hireEnd),
@@ -606,7 +645,6 @@ function toDetail(quote: BackendQuote, client: ApiClientRow | null): OrderDetail
       },
     })),
     assignments: [],
-    attachments: [],
   };
 }
 

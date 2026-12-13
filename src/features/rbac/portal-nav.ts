@@ -177,7 +177,7 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
           home: "/users",
           match: ["/users"],
           minors: [
-            { href: "/users", label: "Users", title: "Staff logins" },
+            { href: "/users", label: "Users", title: "Staff logins and yard staff" },
             { href: "/roles", label: "Roles", title: "Roles & permissions" },
             {
               href: "/parameters",

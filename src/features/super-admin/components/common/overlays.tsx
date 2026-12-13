@@ -31,6 +31,7 @@ export function FormDialog({
   submitLabel,
   onSubmit,
   footerStart,
+  destructive,
   children,
 }: {
   open: boolean;
@@ -43,6 +44,8 @@ export function FormDialog({
   onSubmit: (data: FormData) => void;
   /** Extra buttons on the left of the footer. */
   footerStart?: ReactNode;
+  /** Red submit button (cancel, undo, reject). */
+  destructive?: boolean;
   children: ReactNode;
 }) {
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -71,7 +74,7 @@ export function FormDialog({
             <Button type="button" variant="outline" className={SA_BUTTON.outline} onClick={() => onOpenChange(false)}>
               {COPY.common.cancel}
             </Button>
-            <Button type="submit" className={SA_BUTTON.dark} disabled={pending}>
+            <Button type="submit" className={destructive ? SOLID_DANGER : SA_BUTTON.dark} disabled={pending}>
               <PendingLabel pending={pending}>{submitLabel}</PendingLabel>
             </Button>
           </DialogFooter>

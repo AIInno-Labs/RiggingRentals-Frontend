@@ -39,8 +39,8 @@ async function PipelinePage({
     if (label) equipmentByOrder.set(r.order_id, label);
   }
 
+  // Cancelled orders stay in the list: the Orders filter hides them under "All" and shows them under "Cancelled".
   const orders = allOrders
-    .filter((r) => r.status !== "cancelled")
     .map((r) => ({
       id: r.id,
       order_number: r.order_number,
@@ -53,6 +53,7 @@ async function PipelinePage({
       hire_accepted_by: r.hire_accepted_by,
       clients: r.client_name ? { company_name: r.client_name } : null,
       equipment_label: equipmentByOrder.get(r.id),
+      fully_picked: r.fully_picked,
     }));
 
   // Sidebar "Quotes" (status=draft) is its own page: outstanding draft quotes only.

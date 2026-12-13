@@ -1,14 +1,11 @@
 "use client";
 
+import { SelectBox } from "@/components/ui/select-box";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FileText, Paperclip } from "lucide-react";
 import { toast } from "sonner";
-import {
-  clearCertificateFileAction,
-  getCertificateDownloadUrlAction,
-  updateAssetCertAction,
-} from "@/features/catalog/actions";
+import { updateAssetCertAction } from "@/features/catalog/actions";
 import {
   AssetForm,
   CatalogForm,
@@ -28,7 +25,9 @@ import {
   type CertValidity,
 } from "@/features/catalog/cert-validity";
 import { formatDateAu } from "@/lib/format-date";
-import { removeFileAction, uploadFileAction } from "@/features/ops/api/file-actions";
+import type { ModelSummary } from "@/features/ops/api/fleet-admin-api";
+import { deleteDocument, listDocuments, uploadDocument, type DocumentRow } from "@/features/ops/api/documents-api";
+import { errorMessage } from "@/features/workshop/components/parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -75,8 +74,9 @@ export type FleetAssetRow = {
   certificate_type: string;
   certificate_expires_at: string | null;
   next_inspection_at: string | null;
-  certificate_file_path: string;
-  certificate_file_name: string;
+  certificate_id: string | null;
+  /** Certificate file in /documents (INSTRUMENT_CERTIFICATE), if uploaded. */
+  certificate_document_id: string | null;
   modelSku: string;
   modelName: string;
   modelCategory: string;
@@ -125,6 +125,7 @@ export function FleetConsole({
   assets,
   catalogOptions,
   categoryRows = [],
+  modelSummary = null,
 }: {
   manageFleet: boolean;
   catalog: FleetCatalogRow[];
@@ -132,6 +133,8 @@ export function FleetConsole({
   catalogOptions: { id: string; label: string }[];
   /** Backend equipment categories (Categories tab + model form). */
   categoryRows?: CategoryRow[];
+  /** GET /inventory-models/summary; null when it couldn't load (counts come from the list then). */
+  modelSummary?: ModelSummary | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -236,7 +239,7 @@ export function FleetConsole({
       const v = certValidity(a.certificate_expires_at, today, soon);
       if (v === "expired") expired += 1;
       if (v === "expiring") expiring += 1;
-      if (!a.certificate_file_path) missingFile += 1;
+      if (!a.certificate_document_id) missingFile += 1;
     }
     const activeModels = catalog.filter((c) => c.is_active).length;
     return {
@@ -273,8 +276,8 @@ export function FleetConsole({
       if (categoryFilter && a.modelCategory !== categoryFilter) return false;
       const validity = certValidity(a.certificate_expires_at, today, soon);
       if (certFilter && validity !== certFilter) return false;
-      if (fileFilter === "yes" && !a.certificate_file_path) return false;
-      if (fileFilter === "no" && a.certificate_file_path) return false;
+      if (fileFilter === "yes" && !a.certificate_document_id) return false;
+      if (fileFilter === "no" && a.certificate_document_id) return false;
       if (!q) return true;
       const hay =
         `${a.serial_number} ${a.modelSku} ${a.modelName} ${a.certificate_number}`.toLowerCase();
@@ -329,8 +332,8 @@ export function FleetConsole({
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-            <span>
-              {counts.activeModels}/{counts.models} models
+            <span title={modelSummary ? `${modelSummary.inactive} inactive` : undefined}>
+              {modelSummary?.active ?? counts.activeModels}/{modelSummary?.total ?? counts.models} models
             </span>
             <span>·</span>
             <span>{counts.units} units</span>
@@ -427,9 +430,9 @@ export function FleetConsole({
             <>
               <div className="grid gap-1">
                 <Label htmlFor="fleet-status">Status</Label>
-                <select
+                <SelectBox
                   id="fleet-status"
-                  className="h-8 min-w-[10rem] rounded-lg border border-input bg-transparent px-2 text-sm"
+                  className="min-w-[10rem]"
                   value={statusFilter}
                   onChange={(e) =>
                     replaceParams({ status: e.target.value || null })
@@ -440,13 +443,13 @@ export function FleetConsole({
                       {o.label}
                     </option>
                   ))}
-                </select>
+                </SelectBox>
               </div>
               <div className="grid gap-1">
                 <Label htmlFor="fleet-cert">Certificate</Label>
-                <select
+                <SelectBox
                   id="fleet-cert"
-                  className="h-8 min-w-[10rem] rounded-lg border border-input bg-transparent px-2 text-sm"
+                  className="min-w-[10rem]"
                   value={certFilter}
                   onChange={(e) =>
                     replaceParams({ cert: e.target.value || null })
@@ -457,13 +460,13 @@ export function FleetConsole({
                       {o.label}
                     </option>
                   ))}
-                </select>
+                </SelectBox>
               </div>
               <div className="grid gap-1">
                 <Label htmlFor="fleet-file">File</Label>
-                <select
+                <SelectBox
                   id="fleet-file"
-                  className="h-8 min-w-[8rem] rounded-lg border border-input bg-transparent px-2 text-sm"
+                  className="min-w-[8rem]"
                   value={fileFilter}
                   onChange={(e) =>
                     replaceParams({ file: e.target.value || null })
@@ -474,15 +477,15 @@ export function FleetConsole({
                       {o.label}
                     </option>
                   ))}
-                </select>
+                </SelectBox>
               </div>
             </>
           ) : null}
           <div className="grid gap-1">
             <Label htmlFor="fleet-category">Category</Label>
-            <select
+            <SelectBox
               id="fleet-category"
-              className="h-8 min-w-[10rem] rounded-lg border border-input bg-transparent px-2 text-sm"
+              className="min-w-[10rem]"
               value={categoryFilter}
               onChange={(e) =>
                 replaceParams({ category: e.target.value || null })
@@ -494,7 +497,7 @@ export function FleetConsole({
                   {c}
                 </option>
               ))}
-            </select>
+            </SelectBox>
           </div>
         </div>
 
@@ -660,10 +663,10 @@ export function FleetConsole({
                           : "—"}
                       </TableCell>
                       <TableCell>
-                        {row.certificate_file_path ? (
+                        {row.certificate_document_id ? (
                           <span
                             className="inline-flex items-center gap-1 text-xs"
-                            title={row.certificate_file_name || "Certificate file"}
+                            title="Certificate file on file"
                           >
                             <Paperclip className="size-3.5" />
                             Yes
@@ -804,27 +807,49 @@ function CertDialog({
   const [certType, setCertType] = useState(asset.certificate_type || "LOLER");
   const [expires, setExpires] = useState(asset.certificate_expires_at ?? "");
   const [nextInsp, setNextInsp] = useState(asset.next_inspection_at ?? "");
-  const [filePath, setFilePath] = useState(asset.certificate_file_path);
-  const [fileName, setFileName] = useState(asset.certificate_file_name);
+  const [docId, setDocId] = useState(asset.certificate_document_id);
+  const certFields = {
+    id: asset.id,
+    certificate_number: certNumber,
+    certificate_type: certType,
+    certificate_expires_at: expires || null,
+    next_inspection_at: nextInsp || null,
+  };
 
-  function openSigned(mode: "open" | "download") {
+  /** Upload the file, link it to the current certificate, then drop the old file. */
+  function replaceFile(file: File) {
     start(async () => {
-      const result = await getCertificateDownloadUrlAction(asset.id);
+      let saved: DocumentRow;
+      try {
+        saved = await uploadDocument("INSTRUMENT_CERTIFICATE", "INSTRUMENT", asset.id, file);
+      } catch (error) {
+        toast.error(errorMessage(error, "Could not upload the file."));
+        return;
+      }
+      const result = await updateAssetCertAction({ ...certFields, certificate_document_id: saved.id });
+      if (!result.success) {
+        toast.error(result.error.message);
+        await deleteDocument(saved.id).catch(() => undefined);
+        return;
+      }
+      if (docId) await deleteDocument(docId).catch(() => undefined);
+      setDocId(saved.id);
+      toast.success("Certificate file saved");
+    });
+  }
+
+  function removeFile() {
+    const old = docId;
+    if (!old) return;
+    start(async () => {
+      const result = await updateAssetCertAction({ ...certFields, certificate_document_id: null });
       if (!result.success) {
         toast.error(result.error.message);
         return;
       }
-      if (mode === "open") {
-        window.open(result.data.url, "_blank", "noopener,noreferrer");
-        return;
-      }
-      const a = document.createElement("a");
-      a.href = result.data.url;
-      a.download = result.data.fileName;
-      a.rel = "noopener";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      await deleteDocument(old).catch(() => undefined);
+      setDocId(null);
+      toast.success("Certificate file removed");
     });
   }
 
@@ -881,123 +906,14 @@ function CertDialog({
             </div>
           </div>
 
-          <div className="grid gap-2 rounded-lg border border-border p-3">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <FileText className="size-4" />
-              Certificate file
-            </div>
-            {filePath ? (
-              <p className="truncate text-xs text-muted-foreground">
-                {fileName || filePath}
-              </p>
-            ) : (
-              <p className="text-xs text-muted-foreground">No file uploaded</p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              {filePath ? (
-                <>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() => openSigned("download")}
-                  >
-                    Download
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={pending}
-                    onClick={() => openSigned("open")}
-                  >
-                    Open
-                  </Button>
-                </>
-              ) : null}
-              {manageFleet ? (
-                <>
-                  <Label
-                    htmlFor="cert-upload"
-                    className="inline-flex h-8 cursor-pointer items-center rounded-lg border border-input px-3 text-sm hover:bg-muted"
-                  >
-                    {filePath ? "Replace file" : "Upload PDF / image"}
-                  </Label>
-                  <input
-                    id="cert-upload"
-                    type="file"
-                    accept=".pdf,image/*"
-                    className="sr-only"
-                    disabled={pending}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (!file) return;
-                      start(async () => {
-                        const safe = file.name.replace(/[^\w.\-]+/g, "_");
-                        const form = new FormData();
-                        form.set("file", file);
-                        form.set("folder", "certificates");
-                        form.set("path", `certificates/${asset.id}/${Date.now()}-${safe}`);
-                        const uploaded = await uploadFileAction(form);
-                        if (!uploaded.success) {
-                          toast.error(uploaded.error.message);
-                          return;
-                        }
-                        const path = uploaded.data.path;
-                        if (filePath && filePath !== path) {
-                          await removeFileAction(filePath);
-                        }
-                        const result = await updateAssetCertAction({
-                          id: asset.id,
-                          certificate_number: certNumber,
-                          certificate_type: certType,
-                          certificate_expires_at: expires || null,
-                          next_inspection_at: nextInsp || null,
-                          certificate_file_path: path,
-                          certificate_file_name: file.name,
-                        });
-                        if (!result.success) {
-                          toast.error(result.error.message);
-                          return;
-                        }
-                        setFilePath(path);
-                        setFileName(file.name);
-                        toast.success("Certificate file saved");
-                        router.refresh();
-                      });
-                    }}
-                  />
-                  {filePath ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={pending}
-                      onClick={() => {
-                        start(async () => {
-                          const result = await clearCertificateFileAction(
-                            asset.id,
-                          );
-                          if (!result.success) {
-                            toast.error(result.error.message);
-                            return;
-                          }
-                          setFilePath("");
-                          setFileName("");
-                          toast.success("Certificate file removed");
-                          router.refresh();
-                        });
-                      }}
-                    >
-                      Remove file
-                    </Button>
-                  ) : null}
-                </>
-              ) : null}
-            </div>
-          </div>
+          <CertFileBox
+            instrumentId={asset.id}
+            documentId={docId}
+            manageFleet={manageFleet}
+            pending={pending}
+            onPick={replaceFile}
+            onRemove={removeFile}
+          />
         </div>
 
         <CertificateHistory assetId={asset.id} />
@@ -1016,13 +932,7 @@ function CertDialog({
               disabled={pending}
               onClick={() => {
                 start(async () => {
-                  const result = await updateAssetCertAction({
-                    id: asset.id,
-                    certificate_number: certNumber,
-                    certificate_type: certType,
-                    certificate_expires_at: expires || null,
-                    next_inspection_at: nextInsp || null,
-                  });
+                  const result = await updateAssetCertAction(certFields);
                   if (!result.success) {
                     toast.error(result.error.message);
                     return;
@@ -1039,6 +949,95 @@ function CertDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The certificate's file: name and Open link (from GET /documents), plus Upload / Replace / Remove. */
+function CertFileBox({
+  instrumentId,
+  documentId,
+  manageFleet,
+  pending,
+  onPick,
+  onRemove,
+}: {
+  instrumentId: string;
+  documentId: string | null;
+  manageFleet: boolean;
+  pending: boolean;
+  onPick: (file: File) => void;
+  onRemove: () => void;
+}) {
+  const [docs, setDocs] = useState<DocumentRow[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    listDocuments("INSTRUMENT", instrumentId).then(
+      (rows) => !cancelled && setDocs(rows),
+      () => !cancelled && setDocs([]),
+    );
+    return () => {
+      cancelled = true;
+    };
+    // Re-read after an upload or removal changes the linked file.
+  }, [instrumentId, documentId]);
+
+  const doc = documentId ? docs?.find((d) => d.id === documentId) : undefined;
+
+  return (
+    <div className="grid gap-2 rounded-lg border border-border p-3">
+      <div className="flex items-center gap-2 text-sm font-medium">
+        <FileText className="size-4" />
+        Certificate file
+      </div>
+      <p className="truncate text-xs text-muted-foreground">
+        {!documentId ? "No file uploaded" : doc ? doc.fileName : docs === null ? "Loading…" : "File on record"}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {doc?.webUrl ? (
+          <Button asChild type="button" size="sm" variant="secondary">
+            <a href={doc.webUrl} target="_blank" rel="noopener noreferrer">
+              Open
+            </a>
+          </Button>
+        ) : null}
+        {manageFleet ? (
+          <>
+            <Label
+              htmlFor="cert-upload"
+              className="inline-flex h-8 cursor-pointer items-center rounded-lg border border-input px-3 text-sm hover:bg-muted"
+            >
+              {documentId ? "Replace file" : "Upload PDF / image"}
+            </Label>
+            <input
+              id="cert-upload"
+              type="file"
+              accept="application/pdf,image/jpeg,image/png"
+              className="sr-only"
+              disabled={pending}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) onPick(file);
+              }}
+            />
+            {documentId ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="text-[#b42318] hover:bg-red-50 hover:text-[#b42318]"
+                disabled={pending}
+                onClick={onRemove}
+              >
+                Remove file
+              </Button>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+      {manageFleet ? <p className="text-[11px] text-muted-foreground">PDF, JPG or PNG, up to 10 MB.</p> : null}
+    </div>
   );
 }
 

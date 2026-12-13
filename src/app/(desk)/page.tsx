@@ -6,6 +6,7 @@ import { getDashboardBundle } from "@/features/dashboard/get-fleet-kpis";
 import { getFollowUps } from "@/features/dashboard/get-follow-ups";
 import { getOpsAnalytics } from "@/features/dashboard/get-ops-analytics";
 import { getHirePressure } from "@/features/dashboard/get-hire-pressure";
+import { getLivePulse } from "@/features/dashboard/get-live-pulse";
 import { getCurrentProfile } from "@/features/rbac/get-current-profile";
 import { SalesDeskHome } from "@/features/orders/components/sales-desk-home";
 import { OpsCommandCenter } from "@/features/dashboard/components/ops-command-center";
@@ -16,12 +17,15 @@ async function AdminHomePage() {
     return SalesDeskHome();
   }
 
-  const [bundle, followUps, analytics, hirePressure] = await Promise.all([
+  const [bundle, followUps, stubAnalytics, hirePressure, livePulse] = await Promise.all([
     getDashboardBundle(),
     getFollowUps(),
     getOpsAnalytics(),
     getHirePressure(14, 6),
+    getLivePulse(),
   ]);
+  // Tiles the real API can answer win over the (not yet built) analytics endpoint.
+  const analytics = { ...stubAnalytics, pulse: { ...stubAnalytics.pulse, ...livePulse } };
 
   return (
     <OpsCommandCenter

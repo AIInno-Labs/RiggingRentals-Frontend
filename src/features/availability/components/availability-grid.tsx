@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "@/components/ui/date-picker";
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -18,7 +19,7 @@ import { StatusPill } from "@/components/status-pill";
 import { formatDateAu } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 import { hireWindow } from "@/features/orders/components/order-pipeline-table";
-import { NativeSelect } from "@/features/super-admin/components/common/form-parts";
+import { SelectBox } from "@/features/super-admin/components/common/form-parts";
 import {
   Eyebrow,
   Panel,
@@ -117,15 +118,8 @@ function todayIso(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function openDatePicker(el: HTMLInputElement) {
-  try {
-    el.showPicker?.();
-  } catch {
-    /* already open */
-  }
-}
-
-const SHOP_STATUSES = new Set(["maintenance", "in_inspection"]);
+/** Unit statuses and work-order statuses that mean "in the shop". */
+const SHOP_STATUSES = new Set(["maintenance", "in_inspection", "pending_confirmation", "open"]);
 
 /* ---------- page ---------- */
 
@@ -173,25 +167,23 @@ export function FleetWorkspace({
             <>
               <label className="grid gap-2">
                 <span className="text-sm font-medium text-brand-ink">From</span>
-                <input
-                  type="date"
+                <DatePicker
                   value={from}
-                  onClick={(e) => openDatePicker(e.currentTarget)}
-                  onChange={(e) =>
-                    e.target.value && go({ from: e.target.value })
-                  }
-                  className="h-12 w-[200px] rounded-lg border border-zinc-300 bg-white px-3.5 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  required
+                  aria-label="From"
+                  onChange={(e) => e.target.value && go({ from: e.target.value })}
+                  className="h-12 w-[220px] border-zinc-300 px-3.5 text-[15px]"
                 />
               </label>
               <label className="grid gap-2">
                 <span className="text-sm font-medium text-brand-ink">To</span>
-                <input
-                  type="date"
+                <DatePicker
                   value={to}
                   min={from}
-                  onClick={(e) => openDatePicker(e.currentTarget)}
+                  required
+                  aria-label="To"
                   onChange={(e) => e.target.value && go({ to: e.target.value })}
-                  className="h-12 w-[200px] rounded-lg border border-zinc-300 bg-white px-3.5 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="h-12 w-[220px] border-zinc-300 px-3.5 text-[15px]"
                 />
               </label>
             </>
@@ -371,7 +363,7 @@ export function AvailabilityGrid({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {families.length > 1 ? (
-              <NativeSelect
+              <SelectBox
                 className="h-10 px-3"
                 value={family}
                 onChange={(e) => setFamily(e.target.value)}
@@ -383,7 +375,7 @@ export function AvailabilityGrid({
                     {f}
                   </option>
                 ))}
-              </NativeSelect>
+              </SelectBox>
             ) : null}
             <label className="relative">
               <span className="sr-only">Search models</span>
@@ -565,7 +557,7 @@ export function AvailabilityGrid({
           />
           {bookings.length === 0 ? (
             <p className="px-7 pb-7 text-[15px] text-zinc-500">
-              No orders or quotes hold stock in this window.
+              No orders hold stock in this window. Quotes don’t block stock until they’re converted.
             </p>
           ) : (
             <ul className="px-7 pb-5">
@@ -587,12 +579,8 @@ export function AvailabilityGrid({
                     <span className="text-sm whitespace-nowrap text-zinc-500">
                       {hireWindow(b.start_at, b.end_at)}
                     </span>
-                    <ToneBadge
-                      tone={b.status === "draft" ? "neutral" : "brand"}
-                      className="mr-0"
-                    >
+                    <ToneBadge tone="brand" className="mr-0">
                       {b.sku} ×{b.quantity}
-                      {b.status === "draft" ? " (draft hold)" : ""}
                     </ToneBadge>
                   </Link>
                 </li>

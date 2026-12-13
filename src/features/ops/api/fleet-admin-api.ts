@@ -10,6 +10,8 @@ import { listAllPages } from "@/features/ops/api/paging";
  *   DELETE /instruments/{id}           refused while the unit is reserved / on hire
  *   GET    /instruments/{id}/certificates   certificate history (newest expiry first)
  *   POST   /instruments/{id}/certificates   add, or update with `id`; becomes the current one
+ *   GET    /inventory-models/summary        model counts (total / active / inactive)
+ *   GET    /instrument-bookings/utilization booked units per day / week / month
  *   DELETE /customers/{id}             soft delete (record kept, hidden from lists)
  */
 
@@ -105,6 +107,33 @@ export async function deleteCatalogModel(id: string): Promise<void> {
   await request("DELETE", `/inventory-models/${encodeURIComponent(id)}`);
 }
 
+export type ModelSummary = { total: number; active: number; inactive: number };
+
+/** GET /inventory-models/summary: catalog-wide model (SKU) counts. */
+export function getModelSummary(): Promise<ModelSummary> {
+  return request<ModelSummary>("GET", "/inventory-models/summary");
+}
+
+/* ---------- utilization ---------- */
+
+export type UtilizationPeriod = {
+  periodStart: string;
+  periodEnd: string;
+  /** Distinct units with at least one booked day in the period. */
+  bookedInstrumentCount: number;
+};
+
+/** GET /instrument-bookings/utilization (dates as yyyy-MM-dd). */
+export function getUtilization(
+  from: string,
+  to: string,
+  granularity: "day" | "week" | "month" = "day",
+): Promise<UtilizationPeriod[]> {
+  return request<UtilizationPeriod[]>("GET", "/instrument-bookings/utilization", {
+    query: { from, to, granularity },
+  });
+}
+
 /* ---------- instruments (units) ---------- */
 
 export async function deleteInstrument(id: string): Promise<void> {
@@ -119,6 +148,7 @@ type BackendCertificate = {
   expiresOn: string | null;
   issuedBy: string | null;
   current: boolean | null;
+  documentId: string | null;
 };
 
 export type CertificateRow = {
@@ -129,6 +159,8 @@ export type CertificateRow = {
   expiresOn: string | null;
   issuedBy: string;
   current: boolean;
+  /** Certificate file in /documents. */
+  documentId: string | null;
 };
 
 const toCertificate = (c: BackendCertificate): CertificateRow => ({
@@ -139,6 +171,7 @@ const toCertificate = (c: BackendCertificate): CertificateRow => ({
   expiresOn: c.expiresOn,
   issuedBy: c.issuedBy ?? "",
   current: c.current === true,
+  documentId: c.documentId ?? null,
 });
 
 export async function listCertificates(instrumentId: string): Promise<CertificateRow[]> {
@@ -153,10 +186,19 @@ export async function listCertificates(instrumentId: string): Promise<Certificat
  * Saves a certificate as the unit's current one. With `id` it updates that
  * certificate; without, it adds a new one (a renewal) and keeps the old one in
  * the history. Only the certificate changes; the unit's other fields are untouched.
+ * The backend saves `documentId` as sent, so pass the current one to keep the file.
  */
 export async function saveCertificate(
   instrumentId: string,
-  input: { id?: string; number: string; type: string; expiresOn: string | null; issuedOn?: string | null; issuedBy?: string },
+  input: {
+    id?: string;
+    number: string;
+    type: string;
+    expiresOn: string | null;
+    issuedOn?: string | null;
+    issuedBy?: string;
+    documentId?: string | null;
+  },
 ): Promise<CertificateRow> {
   return toCertificate(
     await request<BackendCertificate>("POST", `/instruments/${encodeURIComponent(instrumentId)}/certificates`, {
@@ -167,15 +209,16 @@ export async function saveCertificate(
         expiresOn: input.expiresOn,
         issuedOn: input.issuedOn ?? null,
         issuedBy: input.issuedBy || null,
+        documentId: input.documentId ?? null,
         current: true,
       },
     }),
   );
 }
 
-/** The unit's current certificate id, so an edit updates it instead of adding a new one. */
-export async function currentCertificateId(instrumentId: string): Promise<string | undefined> {
-  return (await listCertificates(instrumentId)).find((c) => c.current)?.id;
+/** The unit's current certificate, so an edit updates it (and keeps its file) instead of adding a new one. */
+export async function currentCertificate(instrumentId: string): Promise<CertificateRow | undefined> {
+  return (await listCertificates(instrumentId)).find((c) => c.current);
 }
 
 /* ---------- customers ---------- */

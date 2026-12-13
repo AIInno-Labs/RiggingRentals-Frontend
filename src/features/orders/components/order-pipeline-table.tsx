@@ -4,7 +4,12 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Search } from "lucide-react";
-import { ORDER_STATUSES, type OrderStatus } from "@/features/domain/types";
+import {
+  ORDER_STATUSES,
+  orderDisplayStatus,
+  type OrderDisplayStatus,
+  type OrderStatus,
+} from "@/features/domain/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -15,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { NativeSelect } from "@/features/super-admin/components/common/form-parts";
+import { SelectBox } from "@/features/super-admin/components/common/form-parts";
 import {
   PageHeader,
   Panel,
@@ -40,15 +45,15 @@ export type PipelineTableOrder = {
   quote_valid_until?: string | null;
   clients: { company_name: string } | null;
   equipment_label?: string;
+  /** Every serial picked (pre pick orders then read "ready to dispatch"). */
+  fully_picked?: boolean;
 };
 
 /** Status filter: "all" or one order status exactly as the backend sends it. */
 export type OrdersStatusFilter = "all" | OrderStatus;
 
-/** Statuses offered in the Status filter (cancelled orders are not listed). */
-const FILTER_STATUSES: readonly OrderStatus[] = ORDER_STATUSES.filter(
-  (s) => s !== "cancelled",
-);
+/** Statuses offered in the Status filter ("All" hides cancelled; "Cancelled" shows them). */
+const FILTER_STATUSES: readonly OrderStatus[] = ORDER_STATUSES;
 
 /** A `?status=` value from a link, if it is a real status. */
 export function statusFilterFrom(
@@ -64,14 +69,16 @@ export function statusLabel(status: string) {
   return status.replaceAll("_", " ");
 }
 
-const STATUS_TONE: Record<OrderStatus, Tone> = {
+const STATUS_TONE: Record<OrderDisplayStatus, Tone> = {
   draft: "neutral",
   confirmed: "ok",
-  pre_pick: "ok",
-  dispatched: "brand",
+  pre_pick: "warn",
+  ready_to_dispatch: "brand",
+  dispatched: "dark",
   off_rent_pending: "warn",
-  returned: "warn",
-  invoiced: "neutral",
+  partially_returned: "warn",
+  returned: "neutral",
+  invoiced: "ok",
   cancelled: "bad",
 };
 
@@ -136,10 +143,15 @@ export function hireWindow(startIso: string, endIso: string) {
   return `${sameMonth ? DAY.format(start) : DAY_MONTH.format(start)}–${DAY_MONTH.format(end)}`;
 }
 
-export function OrderStatusPill({ status }: { status: OrderStatus }) {
+/**
+ * Order status pill. Pass `fullyPicked` so a pre pick order reads
+ * "ready to dispatch" once every serial is picked.
+ */
+export function OrderStatusPill({ status, fullyPicked = false }: { status: OrderStatus; fullyPicked?: boolean }) {
+  const shown = orderDisplayStatus(status, fullyPicked);
   return (
-    <ToneBadge tone={STATUS_TONE[status] ?? "neutral"}>
-      {statusLabel(String(status))}
+    <ToneBadge tone={STATUS_TONE[shown] ?? "neutral"}>
+      {statusLabel(String(shown))}
     </ToneBadge>
   );
 }
@@ -165,7 +177,8 @@ export function OrdersWorkspace({
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return orders
-      .filter((o) => (tab === "all" ? true : o.status === tab))
+      // "All" leaves cancelled orders out; pick "Cancelled" in the filter to see them.
+      .filter((o) => (tab === "all" ? o.status !== "cancelled" : o.status === tab))
       .filter((o) =>
         !q
           ? true
@@ -227,7 +240,7 @@ export function OrdersWorkspace({
           </label>
           <label className="grid w-full gap-2 sm:w-[240px]">
             <span className="text-sm font-medium text-brand-ink">Status</span>
-            <NativeSelect
+            <SelectBox
               className="h-11 px-3.5 text-[15px]"
               value={tab}
               onChange={(e) => {
@@ -241,7 +254,7 @@ export function OrdersWorkspace({
                   {statusLabel(s)}
                 </option>
               ))}
-            </NativeSelect>
+            </SelectBox>
           </label>
         </div>
 
@@ -311,7 +324,7 @@ export function OrdersWorkspace({
                       )}
                     </TableCell>
                     <TableCell>
-                      <OrderStatusPill status={o.status} />
+                      <OrderStatusPill status={o.status} fullyPicked={o.fully_picked} />
                     </TableCell>
                   </ClickableRow>
                 ))

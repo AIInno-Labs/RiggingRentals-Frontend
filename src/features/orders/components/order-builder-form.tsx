@@ -29,7 +29,7 @@ import { PendingLabel } from "@/components/spinner";
 import {
   BrandCheckbox,
   Field,
-  NativeSelect,
+  SelectBox,
 } from "@/features/super-admin/components/common/form-parts";
 import {
   DetailList,
@@ -930,7 +930,7 @@ export function OrderBuilderForm({
                           <span className="text-xs text-zinc-500 md:sr-only">
                             Category
                           </span>
-                          <NativeSelect
+                          <SelectBox
                             className="h-10 w-full min-w-0 px-2 text-sm font-semibold text-brand-ink"
                             value={line.category}
                             disabled={pending}
@@ -955,7 +955,7 @@ export function OrderBuilderForm({
                                 {cat}
                               </option>
                             ))}
-                          </NativeSelect>
+                          </SelectBox>
                         </label>
 
                         <div className="grid min-w-0 gap-1">

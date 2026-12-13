@@ -26,6 +26,8 @@ type BackendCertificate = {
   certNo: string | null;
   certType: string | null;
   expiresOn: string | null;
+  /** File uploaded via POST /documents (INSTRUMENT_CERTIFICATE). */
+  documentId: string | null;
 };
 
 type BackendInstrument = {
@@ -122,8 +124,10 @@ export type ApiAssetRow = {
   certificate_type: string;
   certificate_expires_at: string | null;
   next_inspection_at: string | null;
-  certificate_file_path: string;
-  certificate_file_name: string;
+  /** The unit's current certificate (null when none on file). */
+  certificate_id: string | null;
+  /** Its file in /documents, if one was uploaded. */
+  certificate_document_id: string | null;
   modelSku: string;
   modelName: string;
   modelCategory: string;
@@ -234,8 +238,8 @@ export async function listAssets(): Promise<ApiAssetRow[]> {
         certificate_type: unit.certificate?.certType ?? "LOLER",
         certificate_expires_at: unit.certificate?.expiresOn ?? null,
         next_inspection_at: null,
-        certificate_file_path: "",
-        certificate_file_name: "",
+        certificate_id: unit.certificate?.id ?? null,
+        certificate_document_id: unit.certificate?.documentId ?? null,
         modelSku: unit.sku ?? model?.sku ?? "",
         modelName: unit.modelName ?? model?.name ?? "",
         modelCategory: model?.category ?? "",

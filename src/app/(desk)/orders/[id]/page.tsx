@@ -28,11 +28,17 @@ import {
 import { formatDateTimeAu } from "@/lib/format-date";
 import type { OrderStatus } from "@/features/domain/types";
 import { hireWindow, OrderStatusPill } from "@/features/orders/components/order-pipeline-table";
-import { DetailList, PageHeader, Panel, PanelHeader, SA_BUTTON, TableFrame } from "@/features/super-admin/components/common/layout-parts";
+import { DetailList, Note, PageHeader, Panel, PanelHeader, SA_BUTTON, TableFrame } from "@/features/super-admin/components/common/layout-parts";
 import { ToneBadge, type Tone } from "@/features/super-admin/components/common/badges";
 import { TwoColumnSkeleton } from "@/features/super-admin/components/common/skeletons";
 import { cn } from "@/lib/utils";
 import { getCurrentProfile } from "@/features/rbac/get-current-profile";
+import { canAccessPath } from "@/features/rbac/route-access";
+import { CANCELLABLE_STATUSES, getOrder, type Order } from "@/features/workshop/api/workshop-api";
+import { listDocuments, type DocumentRow } from "@/features/ops/api/documents-api";
+import { AssignedSerialsPanel, WorkshopProgressPanel } from "@/features/orders/components/order-workshop-panels";
+import { CancelOrderButton } from "@/features/workshop/components/cancel-order-button";
+import { hasAction } from "@/features/workshop/components/parts";
 import { certBlocksHire } from "@/features/availability/compute-availability";
 
 async function OrderDetailPage({
@@ -47,12 +53,19 @@ async function OrderDetailPage({
 
   const detail = await getOrderDetail(id);
   if (!detail) pageNotFound();
-  const { order, items, assignments, attachments } = detail;
+  const { order, items } = detail;
+  const workshopOrderId = order.workshop_order_id;
   const catalogIds = new Set(items.map((i) => i.catalog_id));
-  const [deliveries, assets] = await Promise.all([
+  // Workshop order and files are extras: if one fails (e.g. no permission) the page still shows.
+  const noFiles = (): DocumentRow[] => [];
+  const [deliveries, assets, workshop, quoteFiles, orderFiles] = await Promise.all([
     listDeliveryTasksForOrder(id),
     listAssets().then((rows) => rows.filter((a) => catalogIds.has(a.catalog_id))),
+    workshopOrderId ? getOrder(workshopOrderId).catch((): Order | null => null) : Promise.resolve(null),
+    listDocuments("QUOTE", id).catch(noFiles),
+    workshopOrderId ? listDocuments("ORDER", workshopOrderId).catch(noFiles) : Promise.resolve([]),
   ]);
+  const files = [...orderFiles, ...quoteFiles];
 
   const o = order as {
     order_number: string;
@@ -92,20 +105,7 @@ async function OrderDetailPage({
   const hireStart = new Date(o.start_at);
   const hireStartDay = o.start_at.slice(0, 10);
 
-  const proofs = (attachments ?? [])
-    .filter((a) => (a as { kind: string }).kind === "acceptance")
-    .map((a) => {
-      const row = a as {
-        id: string;
-        storage_path: string;
-        created_at: string;
-      };
-      return {
-        id: row.id,
-        storage_path: row.storage_path,
-        created_at: row.created_at,
-      };
-    });
+  const proofs = quoteFiles.filter((f) => f.docTypeCode === "QUOTE_TNC_PROOF");
 
   const certRows = (items ?? []).map((item) => {
     const row = item as {
@@ -137,15 +137,10 @@ async function OrderDetailPage({
     };
   });
 
-  const assignmentCount = (assignments ?? []).length;
-  const anyReturned = (assignments ?? []).some(
-    (a) => !!(a as { returned_at: string | null }).returned_at,
-  );
+  const anyReturned = !!workshop?.lines.some((line) => line.assets.some((a) => !!a.returnedAt));
   const showReturnReceipt =
     anyReturned ||
-    ["off_rent_pending", "returned", "invoiced"].includes(o.status);
-  const showSerials =
-    assignmentCount > 0 || (o.status !== "draft" && showOpsChrome);
+    ["dispatched", "off_rent_pending", "partially_returned", "returned", "invoiced"].includes(o.status);
   const showLogistics =
     (deliveries ?? []).length > 0 || (showOpsChrome && o.status !== "draft");
 
@@ -173,13 +168,25 @@ async function OrderDetailPage({
         eyebrow={isDraft ? "Quote" : "Order"}
         title={o.order_number}
         // A draft's eyebrow already says "Quote", so the status pill only shows once it's an order.
-        badge={isDraft ? undefined : <OrderStatusPill status={o.status as OrderStatus} />}
+        badge={
+          isDraft ? undefined : <OrderStatusPill status={o.status as OrderStatus} fullyPicked={order.fully_picked} />
+        }
         description={[client?.company_name, o.jobsite_name, hireWindow(o.start_at, o.end_at)]
           .filter((part) => part && part !== "—")
           .join(" · ")}
         actions={
           <>
-            <OrderDocumentsMenu orderId={id} showPackingSlip={showOpsChrome} showReturnReceipt={showReturnReceipt} />
+            <OrderDocumentsMenu
+              orderId={id}
+              workshopOrderId={workshopOrderId}
+              showPackingSlip={showOpsChrome}
+              showReturnReceipt={showReturnReceipt}
+            />
+            {order.workshop_order_id && canAccessPath(role, "/workshop") ? (
+              <Button asChild variant="outline" className={SA_BUTTON.outline}>
+                <Link href={`/workshop/orders/${order.workshop_order_id}`}>Open in workshop</Link>
+              </Button>
+            ) : null}
             {isDraft ? (
               <>
                 <Button asChild variant="outline" className={SA_BUTTON.outline}>
@@ -195,9 +202,20 @@ async function OrderDetailPage({
             ) : (
               <OrderConfirmSendButton orderId={id} />
             )}
+            {order.workshop_order_id &&
+            CANCELLABLE_STATUSES.includes(o.status) &&
+            hasAction(profile?.privileges ?? [], "ORDER_CANCEL") ? (
+              <CancelOrderButton orderId={order.workshop_order_id} orderNo={o.order_number} />
+            ) : null}
           </>
         }
       />
+
+      {o.status === "cancelled" ? (
+        <Note className="mb-6 border-red-200 bg-red-50 text-[#b42318]">
+          This order was cancelled{order.cancelled_reason ? `: ${order.cancelled_reason}` : "."}
+        </Note>
+      ) : null}
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="grid min-w-0 gap-6">
@@ -298,53 +316,7 @@ async function OrderDetailPage({
             </Panel>
           ) : null}
 
-          {showSerials ? (
-            <Panel>
-              <PanelHeader title="Assigned serials" subtitle="Locked by the workshop on pick and dispatch" />
-              {assignmentCount === 0 ? (
-                <p className="px-7 pb-7 text-[15px] text-zinc-500">No serials assigned yet — the workshop locks them on confirm and dispatch.</p>
-              ) : (
-                <TableFrame className="px-7 pb-6">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Serial</TableHead>
-                        <TableHead>Dispatch meter</TableHead>
-                        <TableHead>Return meter</TableHead>
-                        <TableHead>Overage</TableHead>
-                        <TableHead>Damage</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {(assignments ?? []).map((a) => {
-                        const row = a as unknown as {
-                          id: string;
-                          dispatch_meter: number | null;
-                          return_meter: number | null;
-                          meter_overage_fee: number;
-                          damaged: boolean;
-                          damage_fee: number;
-                          equipment_assets: { serial_number: string } | { serial_number: string }[] | null;
-                        };
-                        const asset = Array.isArray(row.equipment_assets) ? row.equipment_assets[0] : row.equipment_assets;
-                        return (
-                          <TableRow key={row.id}>
-                            <TableCell className="font-mono text-[13.5px] text-brand-ink">{asset?.serial_number ?? "—"}</TableCell>
-                            <TableCell className="tabular-nums">{row.dispatch_meter ?? "—"}</TableCell>
-                            <TableCell className="tabular-nums">{row.return_meter ?? "—"}</TableCell>
-                            <TableCell className="tabular-nums">{aud(row.meter_overage_fee)}</TableCell>
-                            <TableCell>
-                              {row.damaged ? <ToneBadge tone="bad">Yes · {aud(row.damage_fee)}</ToneBadge> : "No"}
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </TableFrame>
-              )}
-            </Panel>
-          ) : null}
+          {workshop ? <AssignedSerialsPanel order={workshop} /> : null}
 
           <Panel>
             <PanelHeader title="Notes" subtitle="Quote notes print on the quotation; job notes stay internal" />
@@ -394,6 +366,8 @@ async function OrderDetailPage({
             </div>
           </Panel>
 
+          {workshop && o.status !== "cancelled" ? <WorkshopProgressPanel order={workshop} /> : null}
+
           {showLogistics || !isDraft ? (
             <Panel>
               <PanelHeader title="Logistics" subtitle="Delivery and pickup tasks" />
@@ -427,11 +401,10 @@ async function OrderDetailPage({
           ) : null}
 
           <JobFilesPanel
-            orderId={id}
-            files={(attachments ?? []).map((a) => {
-              const row = a as { id: string; kind: string; storage_path: string; created_at: string };
-              return { id: row.id, kind: row.kind, storage_path: row.storage_path, created_at: row.created_at };
-            })}
+            quoteId={id}
+            workshopOrderId={workshopOrderId}
+            files={files}
+            canDelete={hasAction(profile?.privileges ?? [], "DOCUMENT_DELETE")}
           />
         </div>
       </div>

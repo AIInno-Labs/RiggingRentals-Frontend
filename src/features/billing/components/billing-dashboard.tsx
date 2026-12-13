@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectBox } from "@/components/ui/select-box";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -846,8 +847,8 @@ function DraftLinesEditor({
         <div className="flex flex-wrap items-end gap-2">
           <div className="grid gap-1">
             <Label className="text-xs">Type</Label>
-            <select
-              className="h-9 rounded-lg border border-input bg-transparent px-2 text-sm"
+            <SelectBox
+              className="min-w-[10rem]"
               value={addKind}
               onChange={(e) =>
                 setAddKind(e.target.value as "other" | "damage" | "fuel")
@@ -856,7 +857,7 @@ function DraftLinesEditor({
               <option value="other">Other / fee</option>
               <option value="damage">Damage</option>
               <option value="fuel">Fuel</option>
-            </select>
+            </SelectBox>
           </div>
           <div className="grid min-w-[12rem] flex-1 gap-1">
             <Label className="text-xs">Description</Label>

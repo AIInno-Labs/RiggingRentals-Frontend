@@ -1,6 +1,6 @@
 "use client";
 
-import { Segmented, NativeSelect } from "@/features/super-admin/components/common/form-parts";
+import { Segmented, SelectBox } from "@/features/super-admin/components/common/form-parts";
 import { useUrlParams } from "@/features/super-admin/components/common/url-filters";
 import { COPY } from "@/features/super-admin/constants/copy";
 import { QUERY } from "@/features/super-admin/constants/routes";
@@ -44,7 +44,7 @@ export function ScopeBar({
           <label htmlFor="scope-org" className="sr-only">
             {COPY.scope.organizationLabel}
           </label>
-          <NativeSelect
+          <SelectBox
             id="scope-org"
             className="h-10 w-full px-3 text-[15px] sm:w-[280px]"
             value={organizationId ?? ""}
@@ -57,7 +57,7 @@ export function ScopeBar({
                 {o.active ? "" : COPY.scope.inactiveSuffix}
               </option>
             ))}
-          </NativeSelect>
+          </SelectBox>
         </>
       ) : null}
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectBox } from "@/components/ui/select-box";
 import { useState, useTransition } from "react";
 import { recordHireAcceptanceAction } from "@/features/orders/hire-acceptance";
 import { updateOrderStatusAction } from "@/features/orders/actions";
@@ -106,9 +107,9 @@ export function ConfirmHireDialog({
             </div>
             <div className="grid gap-1">
               <Label htmlFor="confirm_method">How</Label>
-              <select
+              <SelectBox
                 id="confirm_method"
-                className="h-9 rounded-lg border border-input bg-transparent px-2 text-sm"
+                className="w-full"
                 value={method}
                 onChange={(e) => setMethod(e.target.value)}
               >
@@ -116,7 +117,7 @@ export function ConfirmHireDialog({
                 <option value="phone">Phone</option>
                 <option value="signed_pdf">Signed PDF</option>
                 <option value="in_person">In person</option>
-              </select>
+              </SelectBox>
             </div>
             <AcceptanceProofUploader orderId={orderId} />
           </div>
