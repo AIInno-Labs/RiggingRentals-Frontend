@@ -6,7 +6,9 @@ import { BackLink } from "@/components/back-link";
 import { asNumber, catalogLabel } from "@/lib/values";
 import { listAssets } from "@/features/ops/api/rental-api";
 import { getOrderDetail } from "@/features/ops/api/orders-api";
-import { listDeliveryTasksForOrder } from "@/features/ops/api/logistics-api";
+import { listTripsForOrder, type Trip } from "@/features/ops/api/logistics-api";
+import { OrderTripsPanel } from "@/features/logistics/components/order-trips-panel";
+import { tripAbilities } from "@/features/logistics/components/trip-panel";
 import { Button } from "@/components/ui/button";
 import { PayToConfirmPanel } from "@/features/orders/components/pay-to-confirm-panel";
 import { HireAcceptancePanel } from "@/features/orders/components/hire-acceptance-panel";
@@ -29,7 +31,6 @@ import { formatDateTimeAu } from "@/lib/format-date";
 import type { OrderStatus } from "@/features/domain/types";
 import { hireWindow, OrderStatusPill } from "@/features/orders/components/order-pipeline-table";
 import { DetailList, Note, PageHeader, Panel, PanelHeader, SA_BUTTON, TableFrame } from "@/features/super-admin/components/common/layout-parts";
-import { ToneBadge, type Tone } from "@/features/super-admin/components/common/badges";
 import { TwoColumnSkeleton } from "@/features/super-admin/components/common/skeletons";
 import { cn } from "@/lib/utils";
 import { getCurrentProfile } from "@/features/rbac/get-current-profile";
@@ -58,8 +59,8 @@ async function OrderDetailPage({
   const catalogIds = new Set(items.map((i) => i.catalog_id));
   // Workshop order and files are extras: if one fails (e.g. no permission) the page still shows.
   const noFiles = (): DocumentRow[] => [];
-  const [deliveries, assets, workshop, quoteFiles, orderFiles] = await Promise.all([
-    listDeliveryTasksForOrder(id),
+  const [trips, assets, workshop, quoteFiles, orderFiles] = await Promise.all([
+    workshopOrderId ? listTripsForOrder(workshopOrderId).catch((): Trip[] => []) : Promise.resolve([]),
     listAssets().then((rows) => rows.filter((a) => catalogIds.has(a.catalog_id))),
     workshopOrderId ? getOrder(workshopOrderId).catch((): Order | null => null) : Promise.resolve(null),
     listDocuments("QUOTE", id).catch(noFiles),
@@ -141,24 +142,9 @@ async function OrderDetailPage({
   const showReturnReceipt =
     anyReturned ||
     ["dispatched", "off_rent_pending", "partially_returned", "returned", "invoiced"].includes(o.status);
-  const showLogistics =
-    (deliveries ?? []).length > 0 || (showOpsChrome && o.status !== "draft");
 
   const deposit = asNumber(o.security_deposit);
   const fuel = asNumber(o.fuel_surcharge);
-  const tasks = (deliveries ?? []) as {
-    id: string;
-    task_type: string;
-    status: string;
-    scheduled_at: string;
-    address: string;
-    driver_notes: string;
-  }[];
-  const logisticsRows = (["delivery", "pickup"] as const).map((type) => ({
-    type,
-    tasks: tasks.filter((t) => t.task_type === type),
-  }));
-  const otherTasks = tasks.filter((t) => t.task_type !== "delivery" && t.task_type !== "pickup");
   const isDraft = o.status === "draft";
 
   return (
@@ -368,36 +354,8 @@ async function OrderDetailPage({
 
           {workshop && o.status !== "cancelled" ? <WorkshopProgressPanel order={workshop} /> : null}
 
-          {showLogistics || !isDraft ? (
-            <Panel>
-              <PanelHeader title="Logistics" subtitle="Delivery and pickup tasks" />
-              <div className="grid gap-3 px-7 pt-1 pb-7">
-                {logisticsRows.map(({ type, tasks: list }) =>
-                  list.length === 0 ? (
-                    <TaskCard key={type} title={type === "delivery" ? "Delivery" : "Pickup"} status={null} detail={type === "pickup" ? "Same site" : o.delivery_address || "—"} />
-                  ) : (
-                    list.map((t) => (
-                      <TaskCard
-                        key={t.id}
-                        title={type === "delivery" ? "Delivery" : "Pickup"}
-                        status={t.status}
-                        detail={[formatDateTimeAu(t.scheduled_at), t.address].filter(Boolean).join(" · ")}
-                        note={t.driver_notes}
-                      />
-                    ))
-                  ),
-                )}
-                {otherTasks.map((t) => (
-                  <TaskCard
-                    key={t.id}
-                    title={t.task_type.replaceAll("_", " ")}
-                    status={t.status}
-                    detail={[formatDateTimeAu(t.scheduled_at), t.address].filter(Boolean).join(" · ")}
-                    note={t.driver_notes}
-                  />
-                ))}
-              </div>
-            </Panel>
+          {workshop ? (
+            <OrderTripsPanel order={workshop} trips={trips} can={tripAbilities(profile?.privileges ?? [])} />
           ) : null}
 
           <JobFilesPanel
@@ -416,38 +374,6 @@ const DAY_MONTH = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "sho
 
 function aud(value: number | string | null | undefined) {
   return `$${asNumber(value).toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-const TASK_TONE: Record<string, Tone> = {
-  scheduled: "brand",
-  planned: "brand",
-  in_progress: "warn",
-  en_route: "warn",
-  done: "ok",
-  completed: "ok",
-  delivered: "ok",
-  cancelled: "bad",
-};
-
-function TaskCard({ title, status, detail, note }: { title: string; status: string | null; detail: string; note?: string }) {
-  return (
-    <div className="rounded-xl border border-zinc-200 px-5 py-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-semibold text-brand-ink capitalize">{title}</span>
-        {status ? (
-          <ToneBadge tone={TASK_TONE[status] ?? "neutral"} className="mr-0 capitalize">
-            {status.replaceAll("_", " ")}
-          </ToneBadge>
-        ) : (
-          <ToneBadge tone="neutral" className="mr-0">
-            Not booked
-          </ToneBadge>
-        )}
-      </div>
-      <p className="mt-1.5 text-sm text-zinc-500">{detail}</p>
-      {note ? <p className="mt-1 text-[13px] text-zinc-600">{note}</p> : null}
-    </div>
-  );
 }
 
 /** Loads in the browser: every backend call goes straight from the browser to the API. */

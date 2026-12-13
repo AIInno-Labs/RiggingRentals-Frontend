@@ -75,6 +75,7 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
           minors: [
             { href: "/workshop", label: "Jobs", title: "Dispatch & returns", accessKey: "WORKSHOP_VIEW" },
             { href: "/workshop/repairs", label: "Repairs", title: "Repair bay", accessKey: "WORKSHOP_VIEW" },
+            { href: "/workshop/logistics", label: "Trips", title: "Deliveries & pickups", accessKey: "LOGISTICS_VIEW" },
           ],
         },
       ];

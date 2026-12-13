@@ -10,8 +10,9 @@ export type ToggleTab<T extends string> = {
 };
 
 /**
- * Simple pill toggle: text (and an optional count) per option, the chosen one
- * dark with a yellow count. For switching between two or three views.
+ * Tab toggle in a white box with a grey track (same look as the Logistics
+ * type tabs); the chosen tab is dark with a yellow count. For switching
+ * between two or three views.
  */
 export function ToggleTabs<T extends string>({
   tabs,
@@ -28,38 +29,47 @@ export function ToggleTabs<T extends string>({
 }) {
   return (
     <div
-      role="tablist"
-      aria-label={ariaLabel}
-      className={cn("inline-flex max-w-full items-center gap-1 rounded-full border border-zinc-200 bg-white p-1", className)}
+      className={cn(
+        "inline-flex max-w-full rounded-2xl border border-zinc-200 bg-white p-1 shadow-[0_2px_8px_rgba(17,17,17,0.04)]",
+        className,
+      )}
     >
-      {tabs.map((t) => {
-        const active = t.value === value;
-        return (
-          <button
-            key={t.value}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => onChange(t.value)}
-            className={cn(
-              "inline-flex h-9 items-center gap-2 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-brand/60",
-              active ? "bg-brand-ink text-white" : "text-zinc-600 hover:bg-zinc-100 hover:text-brand-ink",
-            )}
-          >
-            {t.label}
-            {t.count === undefined ? null : (
-              <span
-                className={cn(
-                  "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[12px] font-bold tabular-nums",
-                  active ? "bg-brand text-brand-ink" : "bg-zinc-100 text-zinc-600",
-                )}
-              >
-                {t.count}
-              </span>
-            )}
-          </button>
-        );
-      })}
+      <div
+        role="tablist"
+        aria-label={ariaLabel}
+        className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[10px] bg-zinc-100 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {tabs.map((t) => {
+          const active = t.value === value;
+          return (
+            <button
+              key={t.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onChange(t.value)}
+              className={cn(
+                "inline-flex h-8 items-center gap-2 rounded-lg px-3.5 text-sm whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-brand/60",
+                active
+                  ? "bg-brand-ink font-semibold text-white shadow-sm"
+                  : "font-medium text-zinc-600 hover:text-brand-ink",
+              )}
+            >
+              {t.label}
+              {t.count === undefined ? null : (
+                <span
+                  className={cn(
+                    "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums",
+                    active ? "bg-brand text-brand-ink" : "bg-white text-zinc-500",
+                  )}
+                >
+                  {t.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

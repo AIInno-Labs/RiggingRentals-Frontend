@@ -76,10 +76,6 @@ export function canManageFleet(role: AppRole): boolean {
   return role === "super_admin";
 }
 
-export function canMutateLogistics(role: AppRole): boolean {
-  return role === "super_admin" || role === "workshop";
-}
-
 /**
  * Where a role lands after sign-in: "/" when the role has a home page there
  * (Org Admin → command center, Sales → today's work), otherwise its section.

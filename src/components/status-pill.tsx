@@ -27,6 +27,9 @@ const TONE: Record<string, string> = {
   pending_confirmation: "border-amber-700/50 bg-amber-100 text-amber-950",
   done: "border-emerald-700/50 bg-emerald-100 text-emerald-950",
   cancelled: "border-[#d4d4d8] bg-white text-[#71717a]",
+  // delivery & pickup trips (DEL14)
+  scheduled: "border-[#d4d4d8] bg-[#f4f4f5] text-[#3f3f46]",
+  en_route: "border-[#111111]/30 bg-[#fff7c2] text-[#111111]",
   // invoices
   draft: "border-amber-700/50 bg-amber-100 text-amber-950",
   approved: "border-sky-700/50 bg-sky-100 text-sky-950",
