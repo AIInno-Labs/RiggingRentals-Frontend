@@ -645,7 +645,7 @@ export function OpsCommandCenter({
                       </ToneBadge>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[15px] font-semibold text-brand-ink">
-                          RRP {r.serial_number} <span className="font-normal text-zinc-500">· {r.sku}</span>
+                          {r.serial_number} <span className="font-normal text-zinc-500">· {r.sku}</span>
                         </p>
                         <p className="truncate text-[13px] text-zinc-500">
                           {r.title} · opened {openedOnFromDaysOpen(r.days_open)}

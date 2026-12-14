@@ -1,6 +1,18 @@
 import { request } from "@/features/super-admin/api/http/client";
 import { listAllPages, type Page } from "@/features/ops/api/paging";
 import { uploadDocument, type DocumentRow } from "@/features/ops/api/documents-api";
+import {
+  afterServerClose,
+  applyOverride,
+  demoCreate,
+  demoGet,
+  demoPatch,
+  demoSetStatus,
+  isDemoId,
+  mergeWithDemo,
+  WORKSHOP_DEMO,
+  type UnitInfo,
+} from "@/features/workshop/demo/workshop-demo";
 
 /**
  * Workshop floor (DEL13): the order board, pick, packs, dispatch, off rent,
@@ -486,7 +498,7 @@ export type WorkOrder = {
   woNo: string;
   /** repair, cleaning, missing_gear, ... */
   type: string;
-  /** pending_confirmation, open, done, cancelled. */
+  /** pending_confirmation, open, done, cancelled (planned: in_progress, waiting_parts). */
   status: string;
   title: string | null;
   description: string | null;
@@ -502,7 +514,77 @@ export type WorkOrder = {
   createdByName: string | null;
   startedAt: string | null;
   completedAt: string | null;
+  /*
+   * Planned fields (columns exist in work_orders; the API doesn't send them yet).
+   * Until it does they are undefined and the screens show "—".
+   */
+  dueDate?: string | null;
+  estHours?: number | null;
+  partsCost?: number | null;
+  labourCost?: number | null;
+  /** Demo only (until schedules exist on the server): the schedule that raised it. */
+  scheduleId?: string | null;
 };
+
+/** Work order types the workshop can raise by hand. */
+export const WORK_ORDER_TYPES = ["repair", "preventive", "inspection", "turnaround", "cleaning", "missing_gear"] as const;
+
+export type WorkOrderInput = {
+  type: string;
+  title: string;
+  description: string | null;
+  dueDate: string | null;
+  estHours: number | null;
+  partsCost: number | null;
+  labourCost: number | null;
+};
+
+/** "No such endpoint yet". Spring's 405 reaches us as 409 "Internal error" through the error handler. */
+function notBuiltYet(error: unknown): boolean {
+  const { status, message } = (error ?? {}) as { status?: number; message?: string };
+  return status === 404 || status === 405 || status === 501 || (status === 409 && /internal error/i.test(message ?? ""));
+}
+
+/**
+ * Calls a planned endpoint. While it isn't built: in demo mode the change is
+ * kept in the browser (`fallback`), otherwise the user gets a clear message.
+ */
+async function planned<T>(call: () => Promise<T>, fallback: () => T): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (!notBuiltYet(error)) throw error;
+    if (WORKSHOP_DEMO) return fallback();
+    throw new Error("The server can't save work orders yet. This needs the backend update.");
+  }
+}
+
+/** POST /work-orders (planned): log a work order against one unit. `unit` is for the demo copy. */
+export function createWorkOrder(
+  input: WorkOrderInput & { instrumentId: string },
+  unit?: UnitInfo,
+  scheduleId: string | null = null,
+): Promise<WorkOrder> {
+  if (isDemoId(input.instrumentId)) return Promise.resolve(demoCreate(input, unit, scheduleId));
+  return planned(
+    () => request<WorkOrder>("POST", "/work-orders", { body: input }),
+    () => demoCreate(input, unit, scheduleId),
+  );
+}
+
+/** PUT /work-orders/{id} (planned): update title, notes, due date, hours and costs. */
+export function updateWorkOrder(id: string, input: WorkOrderInput): Promise<WorkOrder> {
+  if (isDemoId(id)) return Promise.resolve(demoPatch(id, input));
+  return planned(() => request<WorkOrder>("PUT", `/work-orders/${enc(id)}`, { body: input }), () => demoPatch(id, input));
+}
+
+/**
+ * Work orders for the workshop screens: the server's list plus, in demo mode,
+ * sample work orders and changes the server can't save yet.
+ */
+export async function listWorkshopWorkOrders(): Promise<WorkOrder[]> {
+  return mergeWithDemo(await listWorkOrders());
+}
 
 /** GET /work-orders (every page). status: comma-separated; blank = all. */
 export function listWorkOrders(filter: { status?: string; type?: string; q?: string } = {}): Promise<WorkOrder[]> {
@@ -522,23 +604,50 @@ export async function countWorkOrders(status: string): Promise<number> {
 }
 
 /** GET /work-orders/{id}: one work order, fresh. */
-export function getWorkOrder(id: string): Promise<WorkOrder> {
-  return request<WorkOrder>("GET", `/work-orders/${enc(id)}`);
+export async function getWorkOrder(id: string): Promise<WorkOrder> {
+  if (isDemoId(id)) {
+    const wo = demoGet(id);
+    if (!wo) throw new Error("This sample work order no longer exists.");
+    return wo;
+  }
+  return applyOverride(await request<WorkOrder>("GET", `/work-orders/${enc(id)}`));
 }
 
 /** Work orders that still hold their unit out of the yard. */
 export const BLOCKING_WORK_ORDER_STATUSES = "pending_confirmation,open";
 
-export function confirmWorkOrder(id: string): Promise<WorkOrder> {
+export async function confirmWorkOrder(id: string): Promise<WorkOrder> {
+  if (isDemoId(id)) return demoSetStatus(id, "open");
   return request<WorkOrder>("POST", `/work-orders/${enc(id)}/confirm`);
 }
 
-export function rejectWorkOrder(id: string, reason: string): Promise<WorkOrder> {
-  return request<WorkOrder>("POST", `/work-orders/${enc(id)}/reject`, { body: { reason } });
+export async function rejectWorkOrder(id: string, reason: string): Promise<WorkOrder> {
+  if (isDemoId(id)) return demoSetStatus(id, "cancelled");
+  const wo = await request<WorkOrder>("POST", `/work-orders/${enc(id)}/reject`, { body: { reason } });
+  afterServerClose(id, false);
+  return wo;
 }
 
-export function completeWorkOrder(id: string): Promise<WorkOrder> {
-  return request<WorkOrder>("POST", `/work-orders/${enc(id)}/complete`);
+/** POST /work-orders/{id}/start (planned): Open or Waiting parts -> In progress. */
+export function startWorkOrder(id: string): Promise<WorkOrder> {
+  if (isDemoId(id)) return Promise.resolve(demoSetStatus(id, "in_progress"));
+  return planned(() => request<WorkOrder>("POST", `/work-orders/${enc(id)}/start`), () => demoSetStatus(id, "in_progress"));
+}
+
+/** POST /work-orders/{id}/waiting-parts (planned): In progress -> Waiting parts. */
+export function waitForParts(id: string): Promise<WorkOrder> {
+  if (isDemoId(id)) return Promise.resolve(demoSetStatus(id, "waiting_parts"));
+  return planned(
+    () => request<WorkOrder>("POST", `/work-orders/${enc(id)}/waiting-parts`),
+    () => demoSetStatus(id, "waiting_parts"),
+  );
+}
+
+export async function completeWorkOrder(id: string): Promise<WorkOrder> {
+  if (isDemoId(id)) return demoSetStatus(id, "done");
+  const wo = await request<WorkOrder>("POST", `/work-orders/${enc(id)}/complete`);
+  afterServerClose(id, true);
+  return wo;
 }
 
 /* ---------- helpers ---------- */
