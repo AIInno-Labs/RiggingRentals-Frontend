@@ -1,45 +1,10 @@
 "use client";
 
-import { SelectBox } from "@/components/ui/select-box";
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FileText, Paperclip } from "lucide-react";
+import { useMemo, useState, useTransition, type ReactNode } from "react";
+import { Paperclip, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { updateAssetCertAction } from "@/features/catalog/actions";
-import {
-  AssetForm,
-  CatalogForm,
-  type CatalogFormInitial,
-} from "@/features/catalog/components/catalog-forms";
-import { CategoryManager, type CategoryRow } from "@/features/catalog/components/category-manager";
-import {
-  deleteAssetAction,
-  deleteCatalogModelAction,
-  listCertificatesAction,
-  loadCatalogModelAction,
-} from "@/features/catalog/fleet-admin-actions";
-import { ConfirmDialog } from "@/features/super-admin/components/common/overlays";
-import {
-  certValidity,
-  certValidityLabel,
-  type CertValidity,
-} from "@/features/catalog/cert-validity";
-import { formatDateAu } from "@/lib/format-date";
-import type { ModelSummary } from "@/features/ops/api/fleet-admin-api";
-import { deleteDocument, listDocuments, uploadDocument, type DocumentRow } from "@/features/ops/api/documents-api";
-import { errorMessage } from "@/features/workshop/components/parts";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { SelectBox } from "@/components/ui/select-box";
 import {
   Table,
   TableBody,
@@ -48,7 +13,49 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  CategoryManager,
+  RowButton,
+  type CategoryRow,
+} from "@/features/catalog/components/category-manager";
+import {
+  CategoryFormDialog,
+  CertDialog,
+  ExpiryPill,
+  ModelFormDialog,
+  UnitFormDialog,
+  certWindow,
+} from "@/features/catalog/components/fleet-modals";
+import {
+  deleteAssetAction,
+  deleteCatalogModelAction,
+} from "@/features/catalog/fleet-admin-actions";
+import { certValidity } from "@/features/catalog/cert-validity";
+import type { ModelSummary } from "@/features/ops/api/fleet-admin-api";
+import { ConfirmDialog } from "@/features/super-admin/components/common/overlays";
+import { ClickableRow } from "@/features/super-admin/components/common/clickable-row";
+import {
+  ActivePill,
+  ModelPanel,
+  UnitPanel,
+  UnitStatusPill,
+  money,
+  unitLocked,
+} from "@/features/catalog/components/fleet-panels";
+import { ToggleTabs } from "@/features/super-admin/components/common/toggle-tabs";
+import {
+  Note,
+  PageHeader,
+  Panel,
+  SA_BUTTON,
+  TableFrame,
+} from "@/features/super-admin/components/common/layout-parts";
+import {
+  UrlSearchInput,
+  useUrlParams,
+} from "@/features/super-admin/components/common/url-filters";
+import { formatDateAu } from "@/lib/format-date";
+import { cn } from "@/lib/utils";
 
 export type FleetCatalogRow = {
   id: string;
@@ -82,6 +89,8 @@ export type FleetAssetRow = {
   modelCategory: string;
 };
 
+type FleetTab = "models" | "units" | "categories";
+
 const STATUS_OPTIONS = [
   { value: "", label: "All statuses" },
   { value: "available", label: "Available" },
@@ -106,19 +115,6 @@ const FILE_OPTIONS = [
   { value: "no", label: "No file" },
 ] as const;
 
-function asNumber(value: unknown): number {
-  if (typeof value === "number") return value;
-  if (typeof value === "string") return Number(value);
-  return 0;
-}
-
-function certBadgeClass(v: CertValidity): string {
-  if (v === "expired") return "bg-[#fef3f2] text-[#b42318] border-[#fecdca]";
-  if (v === "expiring") return "bg-[#fffaeb] text-[#b54708] border-[#fedf89]";
-  if (v === "missing") return "bg-muted text-muted-foreground";
-  return "bg-[#ecfdf3] text-[#027a48] border-[#abefc6]";
-}
-
 export function FleetConsole({
   manageFleet,
   catalog,
@@ -136,129 +132,91 @@ export function FleetConsole({
   /** GET /inventory-models/summary; null when it couldn't load (counts come from the list then). */
   modelSummary?: ModelSummary | null;
 }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { params, update } = useUrlParams();
+  const statusFilter = params.get("status")?.trim() ?? "";
+  const certFilter = params.get("cert")?.trim() ?? "";
+  const qFilter = params.get("q")?.trim() ?? "";
+  const categoryFilter = params.get("category")?.trim() ?? "";
+  const fileFilter = params.get("file")?.trim() ?? "";
+  const tabParam = params.get("tab")?.trim() ?? "";
 
-  const statusFilter = searchParams.get("status")?.trim() ?? "";
-  const certFilter = searchParams.get("cert")?.trim() ?? "";
-  const qFilter = searchParams.get("q")?.trim() ?? "";
-  const categoryFilter = searchParams.get("category")?.trim() ?? "";
-  const fileFilter = searchParams.get("file")?.trim() ?? "";
-  const tabParam = searchParams.get("tab")?.trim() ?? "";
-
-  const defaultTab =
-    tabParam === "models" || tabParam === "units" || (tabParam === "categories" && manageFleet)
+  const tab: FleetTab =
+    tabParam === "models" ||
+    tabParam === "units" ||
+    (tabParam === "categories" && manageFleet)
       ? tabParam
       : statusFilter || certFilter || fileFilter
         ? "units"
         : "models";
 
-  const [tab, setTab] = useState(defaultTab);
-  const [searchDraft, setSearchDraft] = useState(qFilter);
-  const [showAddModel, setShowAddModel] = useState(false);
-  const [showAddUnit, setShowAddUnit] = useState(false);
-  const [editing, setEditing] = useState<FleetAssetRow | null>(null);
+  const [addModel, setAddModel] = useState(false);
+  const [addUnit, setAddUnit] = useState(false);
+  const [addCategory, setAddCategory] = useState(false);
   const [editingModelId, setEditingModelId] = useState<string | null>(null);
-  const [deletingModel, setDeletingModel] = useState<FleetCatalogRow | null>(null);
-  const [deletingAsset, setDeletingAsset] = useState<FleetAssetRow | null>(null);
+  const [certAsset, setCertAsset] = useState<FleetAssetRow | null>(null);
+  // Read-only side panels (ids, so they show fresh data after a save).
+  const [panelModelId, setPanelModelId] = useState<string | null>(null);
+  const [panelUnitId, setPanelUnitId] = useState<string | null>(null);
+  const [deletingModel, setDeletingModel] = useState<FleetCatalogRow | null>(
+    null,
+  );
+  const [deletingAsset, setDeletingAsset] = useState<FleetAssetRow | null>(
+    null,
+  );
   const [deletePending, startDelete] = useTransition();
 
-  useEffect(() => {
-    setTab(defaultTab);
-  }, [defaultTab]);
-
-  useEffect(() => {
-    setSearchDraft(qFilter);
-  }, [qFilter]);
-
-  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
-  const soon = useMemo(
-    () => new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
-    [],
-  );
-
-  const replaceParams = useCallback(
-    (patch: Record<string, string | null>) => {
-      const next = new URLSearchParams(searchParams.toString());
-      for (const [key, value] of Object.entries(patch)) {
-        if (!value) next.delete(key);
-        else next.set(key, value);
-      }
-      const qs = next.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-    },
-    [pathname, router, searchParams],
-  );
+  const [today, soon] = useMemo(() => certWindow(), []);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
-    for (const c of catalog) {
-      if (c.category) set.add(c.category);
-    }
+    for (const c of catalog) if (c.category) set.add(c.category);
     for (const c of categoryRows) set.add(c.name);
     return [...set].sort((a, b) => a.localeCompare(b));
   }, [catalog, categoryRows]);
-  const backendCategoryNames = useMemo(() => categoryRows.map((c) => c.name), [categoryRows]);
+  const backendCategoryNames = useMemo(
+    () => categoryRows.map((c) => c.name),
+    [categoryRows],
+  );
 
-  function confirmDeleteModel() {
-    if (!deletingModel) return;
-    const model = deletingModel;
-    startDelete(async () => {
-      const result = await deleteCatalogModelAction(model.id);
-      if (!result.success) {
-        toast.error(result.error.message);
-        return;
-      }
-      toast.success(`${model.sku} deleted`);
-      setDeletingModel(null);
-      router.refresh();
-    });
-  }
-
-  function confirmDeleteAsset() {
-    if (!deletingAsset) return;
-    const asset = deletingAsset;
-    startDelete(async () => {
-      const result = await deleteAssetAction(asset.id);
-      if (!result.success) {
-        toast.error(result.error.message);
-        return;
-      }
-      toast.success(`RRP ${asset.serial_number} deleted`);
-      setDeletingAsset(null);
-      router.refresh();
-    });
-  }
+  const unitsPerModel = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const a of assets)
+      map.set(a.catalog_id, (map.get(a.catalog_id) ?? 0) + 1);
+    return map;
+  }, [assets]);
 
   const counts = useMemo(() => {
     let expired = 0;
     let expiring = 0;
-    let missingFile = 0;
+    let onHire = 0;
+    let inYard = 0;
     for (const a of assets) {
       const v = certValidity(a.certificate_expires_at, today, soon);
       if (v === "expired") expired += 1;
       if (v === "expiring") expiring += 1;
-      if (!a.certificate_document_id) missingFile += 1;
+      if (a.status === "on_hire") onHire += 1;
+      else if (a.status !== "retired") inYard += 1;
     }
-    const activeModels = catalog.filter((c) => c.is_active).length;
     return {
-      models: catalog.length,
-      activeModels,
+      models: modelSummary?.total ?? catalog.length,
+      activeModels:
+        modelSummary?.active ?? catalog.filter((c) => c.is_active).length,
       units: assets.length,
+      onHire,
+      inYard,
       expired,
       expiring,
-      missingFile,
     };
-  }, [assets, catalog, soon, today]);
+  }, [assets, catalog, modelSummary, soon, today]);
 
   const filteredModels = useMemo(() => {
     const q = qFilter.toLowerCase();
     return catalog.filter((c) => {
       if (categoryFilter && (c.category ?? "") !== categoryFilter) return false;
       if (!q) return true;
-      const hay = `${c.sku} ${c.name} ${c.category ?? ""} ${c.weight} ${c.length} ${c.dimensions}`.toLowerCase();
-      return hay.includes(q);
+      return `${c.sku} ${c.name} ${c.category ?? ""} ${c.weight} ${c.length} ${c.dimensions}`
+        .toLowerCase()
+        .includes(q);
     });
   }, [catalog, categoryFilter, qFilter]);
 
@@ -270,18 +228,20 @@ export function FleetConsole({
         : statusFilter
           ? new Set([statusFilter])
           : null;
-
     return assets.filter((a) => {
       if (statusSet && !statusSet.has(a.status)) return false;
       if (categoryFilter && a.modelCategory !== categoryFilter) return false;
-      const validity = certValidity(a.certificate_expires_at, today, soon);
-      if (certFilter && validity !== certFilter) return false;
+      if (
+        certFilter &&
+        certValidity(a.certificate_expires_at, today, soon) !== certFilter
+      )
+        return false;
       if (fileFilter === "yes" && !a.certificate_document_id) return false;
       if (fileFilter === "no" && a.certificate_document_id) return false;
       if (!q) return true;
-      const hay =
-        `${a.serial_number} ${a.modelSku} ${a.modelName} ${a.certificate_number}`.toLowerCase();
-      return hay.includes(q);
+      return `${a.serial_number} ${a.modelSku} ${a.modelName} ${a.certificate_number}`
+        .toLowerCase()
+        .includes(q);
     });
   }, [
     assets,
@@ -294,323 +254,255 @@ export function FleetConsole({
     today,
   ]);
 
-  const activeChips = [
-    statusFilter
-      ? {
-          key: "status",
-          label:
-            statusFilter === "on_hire"
-              ? "On hire / reserved"
-              : statusFilter.replaceAll("_", " "),
-        }
-      : null,
-    certFilter
-      ? {
-          key: "cert",
-          label:
-            CERT_OPTIONS.find((o) => o.value === certFilter)?.label ?? certFilter,
-        }
-      : null,
-    categoryFilter ? { key: "category", label: categoryFilter } : null,
-    fileFilter
-      ? {
-          key: "file",
-          label: fileFilter === "yes" ? "Has file" : "No file",
-        }
-      : null,
-    qFilter ? { key: "q", label: `“${qFilter}”` } : null,
-  ].filter(Boolean) as { key: string; label: string }[];
+  const filtered =
+    tab === "units"
+      ? !!(
+          qFilter ||
+          statusFilter ||
+          certFilter ||
+          fileFilter ||
+          categoryFilter
+        )
+      : tab === "models"
+        ? !!(qFilter || categoryFilter)
+        : false;
+  const clearFilters = () =>
+    update({ q: null, status: null, cert: null, file: null, category: null });
+  const setTab = (next: FleetTab) =>
+    update({ tab: next === "models" ? null : next });
+
+  function confirmDeleteModel() {
+    if (!deletingModel) return;
+    const model = deletingModel;
+    startDelete(async () => {
+      const result = await deleteCatalogModelAction(model.id);
+      if (!result.success) {
+        toast.error(result.error.message);
+        return;
+      }
+      toast.success(`${model.sku} deleted`);
+      setDeletingModel(null);
+    });
+  }
+
+  function confirmDeleteAsset() {
+    if (!deletingAsset) return;
+    const asset = deletingAsset;
+    startDelete(async () => {
+      const result = await deleteAssetAction(asset.id);
+      if (!result.success) {
+        toast.error(result.error.message);
+        return;
+      }
+      toast.success(`${asset.serial_number} deleted`);
+      setDeletingAsset(null);
+    });
+  }
 
   return (
-    <div className="space-y-5">
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Fleet</h1>
-            <p className="text-sm text-muted-foreground">
-              Yard models, RRP units, and validity certificates
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-            <span title={modelSummary ? `${modelSummary.inactive} inactive` : undefined}>
-              {modelSummary?.active ?? counts.activeModels}/{modelSummary?.total ?? counts.models} models
-            </span>
-            <span>·</span>
-            <span>{counts.units} units</span>
-            <span>·</span>
-            <span className="text-[#b42318]">{counts.expired} expired</span>
-            <span>·</span>
-            <span className="text-[#b54708]">{counts.expiring} expiring</span>
-            <span>·</span>
-            <span>{counts.missingFile} no file</span>
-          </div>
+    <div>
+      <PageHeader
+        title="Fleet"
+        description="Yard models, RRP units and validity certificates."
+        actions={
+          manageFleet ? (
+            <>
+              <Button
+                variant="outline"
+                className={SA_BUTTON.outline}
+                onClick={() => setAddUnit(true)}
+              >
+                Add unit
+              </Button>
+              <Button
+                className={SA_BUTTON.primary}
+                onClick={() => setAddModel(true)}
+              >
+                Add model
+              </Button>
+            </>
+          ) : null
+        }
+      />
+
+      {!manageFleet ? (
+        <Note tone="muted" className="mb-6 text-sm">
+          Rates and fleet details are view-only for your role. Ask an
+          administrator to change models, units or certificates. You can still
+          open certificate files.
+        </Note>
+      ) : null}
+
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Models"
+          value={`${counts.activeModels} / ${counts.models}`}
+          hint="Active / total"
+          onClick={() =>
+            update({ tab: null, status: null, cert: null, file: null })
+          }
+        />
+        <StatCard
+          label="Units"
+          value={counts.units}
+          hint={`${counts.onHire} on hire · ${counts.inYard} in yard`}
+          onClick={() =>
+            update({ tab: "units", status: null, cert: null, file: null })
+          }
+        />
+        <StatCard
+          label="Expired certs"
+          value={counts.expired}
+          hint="Blocking hire"
+          tone={counts.expired > 0 ? "text-[#b42318]" : undefined}
+          active={tab === "units" && certFilter === "expired"}
+          onClick={() =>
+            update({ tab: "units", cert: "expired", status: null, file: null })
+          }
+        />
+        <StatCard
+          label="Expiring 30 days"
+          value={counts.expiring}
+          hint="Book inspections"
+          tone={counts.expiring > 0 ? "text-[#c4320a]" : undefined}
+          active={tab === "units" && certFilter === "expiring"}
+          onClick={() =>
+            update({ tab: "units", cert: "expiring", status: null, file: null })
+          }
+        />
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <ToggleTabs<FleetTab>
+          ariaLabel="Fleet view"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            {
+              value: "models",
+              label: "Models (SKU)",
+              count: filteredModels.length,
+            },
+            {
+              value: "units",
+              label: "Units & certificates",
+              count: filteredAssets.length,
+            },
+            ...(manageFleet
+              ? [
+                  {
+                    value: "categories" as const,
+                    label: "Categories",
+                    count: categoryRows.length,
+                  },
+                ]
+              : []),
+          ]}
+        />
+        {tab === "categories" ? (
+          <Button
+            className={SA_BUTTON.dark}
+            onClick={() => setAddCategory(true)}
+          >
+            <Plus aria-hidden className="size-4" />
+            Add category
+          </Button>
+        ) : null}
+      </div>
+
+      <Panel>
+        <div
+          className={cn(
+            "flex flex-col gap-5 px-7",
+            tab === "categories" ? "pt-3" : "pt-7 pb-5",
+          )}
+        >
+          {tab === "categories" ? null : (
+            <div className="flex min-w-0 flex-wrap items-end gap-3">
+              <FilterField
+                label="Search"
+                htmlFor="fleet-q"
+                className="w-full min-w-[220px] sm:flex-1 lg:max-w-[420px]"
+              >
+                <div className="relative">
+                  <Search
+                    aria-hidden
+                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400"
+                  />
+                  <UrlSearchInput
+                    id="fleet-q"
+                    ariaLabel="Search the fleet"
+                    placeholder={
+                      tab === "models"
+                        ? "SKU, name, category…"
+                        : "RRP #, SKU, name, cert #"
+                    }
+                    className="h-10 w-full max-w-none rounded-lg bg-white pl-9"
+                  />
+                </div>
+              </FilterField>
+              {tab === "units" ? (
+                <>
+                  <FilterSelect
+                    label="Status"
+                    id="fleet-status"
+                    value={statusFilter}
+                    options={STATUS_OPTIONS}
+                    onChange={(v) => update({ status: v })}
+                  />
+                  <FilterSelect
+                    label="Certificate"
+                    id="fleet-cert"
+                    value={certFilter}
+                    options={CERT_OPTIONS}
+                    onChange={(v) => update({ cert: v })}
+                  />
+                  <FilterSelect
+                    label="File"
+                    id="fleet-file"
+                    value={fileFilter}
+                    options={FILE_OPTIONS}
+                    onChange={(v) => update({ file: v })}
+                    width="w-[130px]"
+                  />
+                </>
+              ) : null}
+              <FilterSelect
+                label="Category"
+                id="fleet-category"
+                value={categoryFilter}
+                options={[
+                  { value: "", label: "All categories" },
+                  ...categories.map((c) => ({ value: c, label: c })),
+                ]}
+                onChange={(v) => update({ category: v })}
+              />
+            </div>
+          )}
         </div>
 
-        {!manageFleet ? (
-          <p className="text-sm text-muted-foreground">
-            Rates & fleet identity are view-only for sales. Ask an administrator
-            to change models, RRP units, or certificates. You can still download
-            certificate files.
+        {filtered ? (
+          <p className="-mt-1 px-7 pb-3 text-sm text-zinc-500">
+            Showing{" "}
+            {tab === "units" ? filteredAssets.length : filteredModels.length} of{" "}
+            {tab === "units" ? assets.length : catalog.length}{" "}
+            {tab === "units" ? "units" : "models"} ·{" "}
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="font-semibold text-brand-ink underline-offset-4 hover:underline"
+            >
+              Clear filters
+            </button>
           </p>
         ) : null}
 
-        {activeChips.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {activeChips.map((chip) => (
-              <Badge key={chip.key} variant="secondary" className="gap-1">
-                {chip.label}
-              </Badge>
-            ))}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs"
-              onClick={() => {
-                setSearchDraft("");
-                replaceParams({
-                  status: null,
-                  cert: null,
-                  q: null,
-                  category: null,
-                  file: null,
-                });
-              }}
-            >
-              Clear filters
-            </Button>
-          </div>
-        ) : null}
-      </header>
-
-      <Tabs
-        value={tab}
-        onValueChange={(value) => {
-          setTab(value);
-          replaceParams({ tab: value === "models" ? null : value });
-        }}
-      >
-        <TabsList>
-          <TabsTrigger value="models">Models (SKU)</TabsTrigger>
-          <TabsTrigger value="units">
-            Units & certificates ({filteredAssets.length})
-          </TabsTrigger>
-          {manageFleet ? (
-            <TabsTrigger value="categories">Categories ({categoryRows.length})</TabsTrigger>
-          ) : null}
-        </TabsList>
-
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
-          <div className="grid min-w-0 flex-1 gap-1">
-            <Label htmlFor="fleet-q">Search</Label>
-            <Input
-              id="fleet-q"
-              value={searchDraft}
-              placeholder={
-                tab === "models"
-                  ? "SKU, name, category, weight, length…"
-                  : "RRP #, SKU, name, cert #…"
-              }
-              onChange={(e) => setSearchDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  replaceParams({ q: searchDraft.trim() || null });
-                }
-              }}
-            />
-          </div>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => replaceParams({ q: searchDraft.trim() || null })}
-          >
-            Search
-          </Button>
+        <TableFrame className="overflow-x-auto px-7 pb-5 [&_td]:py-3.5">
           {tab === "units" ? (
-            <>
-              <div className="grid gap-1">
-                <Label htmlFor="fleet-status">Status</Label>
-                <SelectBox
-                  id="fleet-status"
-                  className="min-w-[10rem]"
-                  value={statusFilter}
-                  onChange={(e) =>
-                    replaceParams({ status: e.target.value || null })
-                  }
-                >
-                  {STATUS_OPTIONS.map((o) => (
-                    <option key={o.value || "all"} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </SelectBox>
-              </div>
-              <div className="grid gap-1">
-                <Label htmlFor="fleet-cert">Certificate</Label>
-                <SelectBox
-                  id="fleet-cert"
-                  className="min-w-[10rem]"
-                  value={certFilter}
-                  onChange={(e) =>
-                    replaceParams({ cert: e.target.value || null })
-                  }
-                >
-                  {CERT_OPTIONS.map((o) => (
-                    <option key={o.value || "all"} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </SelectBox>
-              </div>
-              <div className="grid gap-1">
-                <Label htmlFor="fleet-file">File</Label>
-                <SelectBox
-                  id="fleet-file"
-                  className="min-w-[8rem]"
-                  value={fileFilter}
-                  onChange={(e) =>
-                    replaceParams({ file: e.target.value || null })
-                  }
-                >
-                  {FILE_OPTIONS.map((o) => (
-                    <option key={o.value || "all"} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </SelectBox>
-              </div>
-            </>
-          ) : null}
-          <div className="grid gap-1">
-            <Label htmlFor="fleet-category">Category</Label>
-            <SelectBox
-              id="fleet-category"
-              className="min-w-[10rem]"
-              value={categoryFilter}
-              onChange={(e) =>
-                replaceParams({ category: e.target.value || null })
-              }
-            >
-              <option value="">All categories</option>
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </SelectBox>
-          </div>
-        </div>
-
-        <TabsContent value="models" className="mt-4 space-y-4">
-          {manageFleet ? (
-            <div className="space-y-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setShowAddModel((v) => !v)}
-              >
-                {showAddModel ? "Hide add model" : "Add model"}
-              </Button>
-              {showAddModel ? (
-                <div className="rounded-xl border border-border p-4">
-                  <CatalogForm categories={backendCategoryNames} />
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div className="overflow-x-auto rounded-xl border border-border">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>SKU</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Weight</TableHead>
-                  <TableHead>Length</TableHead>
-                  <TableHead>Daily</TableHead>
-                  <TableHead>Weekly</TableHead>
-                  <TableHead>Monthly</TableHead>
-                  <TableHead>Active</TableHead>
-                  {manageFleet ? <TableHead className="w-[1%]" /> : null}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredModels.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell className="font-mono">{row.sku}</TableCell>
-                    <TableCell>{row.category ?? "—"}</TableCell>
-                    <TableCell>{row.name}</TableCell>
-                    <TableCell className="max-w-[8rem] truncate text-muted-foreground">
-                      {row.weight || "—"}
-                    </TableCell>
-                    <TableCell className="max-w-[8rem] truncate text-muted-foreground">
-                      {row.length || "—"}
-                    </TableCell>
-                    <TableCell>{asNumber(row.daily_rate).toFixed(2)}</TableCell>
-                    <TableCell>{asNumber(row.weekly_rate).toFixed(2)}</TableCell>
-                    <TableCell>
-                      {asNumber(row.monthly_rate).toFixed(2)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={row.is_active ? "secondary" : "outline"}>
-                        {row.is_active ? "Yes" : "No"}
-                      </Badge>
-                    </TableCell>
-                    {manageFleet ? (
-                      <TableCell>
-                        <div className="flex justify-end gap-1.5">
-                          <Button type="button" size="sm" variant="outline" onClick={() => setEditingModelId(row.id)}>
-                            Edit
-                          </Button>
-                          <Button type="button" size="sm" variant="outline" onClick={() => setDeletingModel(row)}>
-                            Delete
-                          </Button>
-                        </div>
-                      </TableCell>
-                    ) : null}
-                  </TableRow>
-                ))}
-                {filteredModels.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={manageFleet ? 10 : 9}
-                      className="text-center text-muted-foreground"
-                    >
-                      No models match.
-                    </TableCell>
-                  </TableRow>
-                ) : null}
-              </TableBody>
-            </Table>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="units" className="mt-4 space-y-4">
-          {manageFleet ? (
-            <div className="space-y-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setShowAddUnit((v) => !v)}
-              >
-                {showAddUnit ? "Hide add unit" : "Add unit"}
-              </Button>
-              {showAddUnit ? (
-                <div className="rounded-xl border border-border p-4">
-                  <AssetForm catalogOptions={catalogOptions} />
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div className="overflow-x-auto rounded-xl border border-border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>RRP Number</TableHead>
+                  <TableHead>RRP number</TableHead>
                   <TableHead>Model</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Cert #</TableHead>
@@ -623,123 +515,262 @@ export function FleetConsole({
               </TableHeader>
               <TableBody>
                 {filteredAssets.map((row) => {
-                  const validity = certValidity(
-                    row.certificate_expires_at,
-                    today,
-                    soon,
-                  );
+                  const locked = unitLocked(row.status);
                   return (
-                    <TableRow key={row.id}>
-                      <TableCell className="font-mono">
+                    <ClickableRow
+                      key={row.id}
+                      label={`Open ${row.serial_number}`}
+                      selected={panelUnitId === row.id}
+                      onOpen={() => {
+                        setPanelModelId(null);
+                        setPanelUnitId(row.id);
+                      }}
+                    >
+                      <TableCell className="font-mono text-brand-ink">
                         {row.serial_number}
                       </TableCell>
-                      <TableCell>
-                        <span className="font-mono text-xs text-muted-foreground">
-                          {row.modelSku}
-                        </span>{" "}
-                        {row.modelName}
+                      <TableCell className="text-brand-ink">
+                        {row.modelSku} {row.modelName}
                       </TableCell>
                       <TableCell>
-                        <Badge variant="secondary">
-                          {row.status.replaceAll("_", " ")}
-                        </Badge>
+                        <UnitStatusPill status={row.status} />
                       </TableCell>
-                      <TableCell className="font-mono text-xs">
+                      <TableCell className="text-zinc-700">
                         {row.certificate_number || "—"}
                       </TableCell>
-                      <TableCell>{row.certificate_type || "—"}</TableCell>
-                      <TableCell>
-                        <span
-                          className={`inline-flex rounded-md border px-1.5 py-0.5 text-xs font-medium ${certBadgeClass(validity)}`}
-                        >
-                          {row.certificate_expires_at
-                            ? formatDateAu(row.certificate_expires_at)
-                            : certValidityLabel(validity)}
-                        </span>
+                      <TableCell className="text-zinc-700">
+                        {row.certificate_type || "—"}
                       </TableCell>
                       <TableCell>
+                        <ExpiryPill
+                          value={row.certificate_expires_at}
+                          validity={certValidity(
+                            row.certificate_expires_at,
+                            today,
+                            soon,
+                          )}
+                        />
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-zinc-700">
                         {row.next_inspection_at
-                          ? formatDateAu(row.next_inspection_at)
+                          ? formatDateAu(row.next_inspection_at, {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })
                           : "—"}
                       </TableCell>
                       <TableCell>
                         {row.certificate_document_id ? (
                           <span
-                            className="inline-flex items-center gap-1 text-xs"
-                            title="Certificate file on file"
+                            className="inline-flex items-center gap-1 text-zinc-700"
+                            title="Certificate file uploaded"
                           >
-                            <Paperclip className="size-3.5" />
-                            Yes
+                            <Paperclip aria-hidden className="size-4" />
+                            <span className="sr-only">Has file</span>
                           </span>
                         ) : (
-                          <span className="text-muted-foreground">—</span>
+                          <span className="text-zinc-400">—</span>
                         )}
                       </TableCell>
                       <TableCell>
-                        <div className="flex justify-end gap-1.5">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setEditing(row)}
+                        <div className="flex justify-end gap-1">
+                          <RowButton
+                            onClick={() =>
+                              manageFleet
+                                ? setCertAsset(row)
+                                : setPanelUnitId(row.id)
+                            }
                           >
                             {manageFleet ? "Edit cert" : "View cert"}
-                          </Button>
+                          </RowButton>
                           {manageFleet ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={row.status === "on_hire" || row.status === "reserved"}
+                            <RowButton
+                              danger
+                              aria-label={`Delete ${row.serial_number}`}
+                              disabled={locked}
                               title={
-                                row.status === "on_hire" || row.status === "reserved"
+                                locked
                                   ? "A unit that is reserved or on hire can't be deleted"
-                                  : undefined
+                                  : `Delete ${row.serial_number}`
                               }
                               onClick={() => setDeletingAsset(row)}
                             >
-                              Delete
-                            </Button>
+                              <Trash2 aria-hidden className="size-4" />
+                            </RowButton>
                           ) : null}
                         </div>
                       </TableCell>
-                    </TableRow>
+                    </ClickableRow>
                   );
                 })}
                 {filteredAssets.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={9}
-                      className="text-center text-muted-foreground"
-                    >
-                      No units match.
-                    </TableCell>
-                  </TableRow>
+                  <EmptyRow
+                    colSpan={9}
+                    filtered={filtered}
+                    onClear={clearFilters}
+                  >
+                    No units yet.
+                  </EmptyRow>
                 ) : null}
               </TableBody>
             </Table>
-          </div>
-        </TabsContent>
-
-        {manageFleet ? (
-          <TabsContent value="categories" className="mt-4">
+          ) : tab === "models" ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>SKU</TableHead>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead>Weight</TableHead>
+                  <TableHead>Length</TableHead>
+                  <TableHead>Units</TableHead>
+                  <TableHead className="text-right">Daily</TableHead>
+                  <TableHead className="text-right">Weekly</TableHead>
+                  <TableHead className="text-right">Monthly</TableHead>
+                  <TableHead>Status</TableHead>
+                  {manageFleet ? <TableHead className="w-[1%]" /> : null}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredModels.map((row) => (
+                  <ClickableRow
+                    key={row.id}
+                    label={`Open ${row.sku}`}
+                    selected={panelModelId === row.id}
+                    onOpen={() => {
+                      setPanelUnitId(null);
+                      setPanelModelId(row.id);
+                    }}
+                  >
+                    <TableCell className="font-mono text-brand-ink">
+                      {row.sku}
+                    </TableCell>
+                    <TableCell className="font-medium text-brand-ink">
+                      {row.name}
+                    </TableCell>
+                    <TableCell className="text-zinc-700">
+                      {row.category ?? "—"}
+                    </TableCell>
+                    <TableCell className="max-w-[8rem] truncate text-zinc-600">
+                      {row.weight || "—"}
+                    </TableCell>
+                    <TableCell className="max-w-[8rem] truncate text-zinc-600">
+                      {row.length || "—"}
+                    </TableCell>
+                    <TableCell>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          update({
+                            tab: "units",
+                            q: row.sku,
+                            status: null,
+                            cert: null,
+                            file: null,
+                          })
+                        }
+                        className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-zinc-100 px-2 text-[12px] font-bold text-zinc-700 tabular-nums hover:bg-[#fff3b0]"
+                        title={`Show ${row.sku} units`}
+                      >
+                        {unitsPerModel.get(row.id) ?? 0}
+                      </button>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {money(row.daily_rate)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {money(row.weekly_rate)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {money(row.monthly_rate)}
+                    </TableCell>
+                    <TableCell>
+                      <ActivePill active={row.is_active} />
+                    </TableCell>
+                    {manageFleet ? (
+                      <TableCell>
+                        <div className="flex justify-end gap-1">
+                          <RowButton onClick={() => setEditingModelId(row.id)}>
+                            <Pencil aria-hidden className="size-3.5" />
+                            Edit
+                          </RowButton>
+                          <RowButton
+                            danger
+                            aria-label={`Delete ${row.sku}`}
+                            title={`Delete ${row.sku}`}
+                            onClick={() => setDeletingModel(row)}
+                          >
+                            <Trash2 aria-hidden className="size-4" />
+                          </RowButton>
+                        </div>
+                      </TableCell>
+                    ) : null}
+                  </ClickableRow>
+                ))}
+                {filteredModels.length === 0 ? (
+                  <EmptyRow
+                    colSpan={manageFleet ? 11 : 10}
+                    filtered={filtered}
+                    onClear={clearFilters}
+                  >
+                    No models yet.
+                  </EmptyRow>
+                ) : null}
+              </TableBody>
+            </Table>
+          ) : (
             <CategoryManager categories={categoryRows} />
-          </TabsContent>
-        ) : null}
-      </Tabs>
+          )}
+        </TableFrame>
+      </Panel>
 
-      {editingModelId ? (
-        <ModelEditDialog
-          key={editingModelId}
-          modelId={editingModelId}
-          categories={backendCategoryNames}
-          onClose={() => setEditingModelId(null)}
-          onSaved={() => {
-            setEditingModelId(null);
-            router.refresh();
-          }}
-        />
-      ) : null}
+      <ModelFormDialog
+        open={addModel}
+        onOpenChange={setAddModel}
+        categories={backendCategoryNames}
+      />
+      <ModelFormDialog
+        open={editingModelId !== null}
+        onOpenChange={(open) => !open && setEditingModelId(null)}
+        modelId={editingModelId ?? undefined}
+        categories={backendCategoryNames}
+      />
+      <UnitFormDialog
+        open={addUnit}
+        onOpenChange={setAddUnit}
+        models={catalogOptions}
+      />
+      <CategoryFormDialog open={addCategory} onOpenChange={setAddCategory} />
+      <CertDialog asset={certAsset} onClose={() => setCertAsset(null)} />
+
+      <ModelPanel
+        model={catalog.find((m) => m.id === panelModelId) ?? null}
+        units={assets.filter((a) => a.catalog_id === panelModelId)}
+        today={today}
+        soon={soon}
+        manageFleet={manageFleet}
+        onClose={() => setPanelModelId(null)}
+        onEdit={(m) => setEditingModelId(m.id)}
+        onDelete={setDeletingModel}
+        onOpenUnit={(u) => {
+          setPanelModelId(null);
+          setPanelUnitId(u.id);
+        }}
+      />
+      <UnitPanel
+        unit={assets.find((a) => a.id === panelUnitId) ?? null}
+        today={today}
+        soon={soon}
+        manageFleet={manageFleet}
+        onClose={() => setPanelUnitId(null)}
+        onEditCert={setCertAsset}
+        onDelete={setDeletingAsset}
+        onOpenModel={(id) => {
+          setPanelUnitId(null);
+          setPanelModelId(id);
+        }}
+      />
 
       <ConfirmDialog
         open={deletingModel !== null}
@@ -750,8 +781,8 @@ export function FleetConsole({
             <strong>
               {deletingModel?.sku} {deletingModel?.name}
             </strong>{" "}
-            will be removed from the catalog. Models that still have units can&apos;t be deleted; turn them
-            inactive instead.
+            will be removed from the catalog. Models that still have units
+            can&apos;t be deleted; turn them inactive instead.
           </>
         }
         confirmLabel="Delete"
@@ -759,14 +790,14 @@ export function FleetConsole({
         pending={deletePending}
         onConfirm={confirmDeleteModel}
       />
-
       <ConfirmDialog
         open={deletingAsset !== null}
         onOpenChange={(open) => !open && setDeletingAsset(null)}
         title="Delete unit?"
         body={
           <>
-            <strong>RRP {deletingAsset?.serial_number}</strong> and its certificate history will be removed.
+            <strong>{deletingAsset?.serial_number}</strong> and its certificate
+            history will be removed.
           </>
         }
         confirmLabel="Delete"
@@ -774,372 +805,136 @@ export function FleetConsole({
         pending={deletePending}
         onConfirm={confirmDeleteAsset}
       />
-
-      {editing ? (
-        <CertDialog
-          key={editing.id}
-          asset={editing}
-          manageFleet={manageFleet}
-          open={!!editing}
-          onOpenChange={(open) => {
-            if (!open) setEditing(null);
-          }}
-        />
-      ) : null}
     </div>
   );
 }
 
-function CertDialog({
-  asset,
-  manageFleet,
-  open,
-  onOpenChange,
+/* ---------- small parts ---------- */
+
+export function StatCard({
+  label,
+  value,
+  hint,
+  tone,
+  active,
+  onClick,
 }: {
-  asset: FleetAssetRow;
-  manageFleet: boolean;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  label: string;
+  value: ReactNode;
+  hint: string;
+  tone?: string;
+  active?: boolean;
+  onClick?: () => void;
 }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const [certNumber, setCertNumber] = useState(asset.certificate_number);
-  const [certType, setCertType] = useState(asset.certificate_type || "LOLER");
-  const [expires, setExpires] = useState(asset.certificate_expires_at ?? "");
-  const [nextInsp, setNextInsp] = useState(asset.next_inspection_at ?? "");
-  const [docId, setDocId] = useState(asset.certificate_document_id);
-  const certFields = {
-    id: asset.id,
-    certificate_number: certNumber,
-    certificate_type: certType,
-    certificate_expires_at: expires || null,
-    next_inspection_at: nextInsp || null,
-  };
-
-  /** Upload the file, link it to the current certificate, then drop the old file. */
-  function replaceFile(file: File) {
-    start(async () => {
-      let saved: DocumentRow;
-      try {
-        saved = await uploadDocument("INSTRUMENT_CERTIFICATE", "INSTRUMENT", asset.id, file);
-      } catch (error) {
-        toast.error(errorMessage(error, "Could not upload the file."));
-        return;
-      }
-      const result = await updateAssetCertAction({ ...certFields, certificate_document_id: saved.id });
-      if (!result.success) {
-        toast.error(result.error.message);
-        await deleteDocument(saved.id).catch(() => undefined);
-        return;
-      }
-      if (docId) await deleteDocument(docId).catch(() => undefined);
-      setDocId(saved.id);
-      toast.success("Certificate file saved");
-    });
-  }
-
-  function removeFile() {
-    const old = docId;
-    if (!old) return;
-    start(async () => {
-      const result = await updateAssetCertAction({ ...certFields, certificate_document_id: null });
-      if (!result.success) {
-        toast.error(result.error.message);
-        return;
-      }
-      await deleteDocument(old).catch(() => undefined);
-      setDocId(null);
-      toast.success("Certificate file removed");
-    });
-  }
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="font-mono">RRP {asset.serial_number}</DialogTitle>
-          <DialogDescription>
-            {asset.modelSku} {asset.modelName} — certificate details
-            {manageFleet ? "" : " (view / download)"}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="grid gap-3">
-          <div className="grid gap-1">
-            <Label htmlFor="cert-number">Certificate #</Label>
-            <Input
-              id="cert-number"
-              value={certNumber}
-              disabled={!manageFleet || pending}
-              onChange={(e) => setCertNumber(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-1">
-            <Label htmlFor="cert-type">Type</Label>
-            <Input
-              id="cert-type"
-              value={certType}
-              disabled={!manageFleet || pending}
-              onChange={(e) => setCertType(e.target.value)}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1">
-              <Label htmlFor="cert-expires">Expires</Label>
-              <Input
-                id="cert-expires"
-                type="date"
-                value={expires}
-                disabled={!manageFleet || pending}
-                onChange={(e) => setExpires(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor="cert-next">Next inspection</Label>
-              <Input
-                id="cert-next"
-                type="date"
-                value={nextInsp}
-                disabled={!manageFleet || pending}
-                onChange={(e) => setNextInsp(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <CertFileBox
-            instrumentId={asset.id}
-            documentId={docId}
-            manageFleet={manageFleet}
-            pending={pending}
-            onPick={replaceFile}
-            onRemove={removeFile}
-          />
-        </div>
-
-        <CertificateHistory assetId={asset.id} />
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
-            Close
-          </Button>
-          {manageFleet ? (
-            <Button
-              type="button"
-              disabled={pending}
-              onClick={() => {
-                start(async () => {
-                  const result = await updateAssetCertAction(certFields);
-                  if (!result.success) {
-                    toast.error(result.error.message);
-                    return;
-                  }
-                  toast.success(`Cert updated for RRP ${asset.serial_number}`);
-                  router.refresh();
-                  onOpenChange(false);
-                });
-              }}
-            >
-              {pending ? "Saving…" : "Save"}
-            </Button>
-          ) : null}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** The certificate's file: name and Open link (from GET /documents), plus Upload / Replace / Remove. */
-function CertFileBox({
-  instrumentId,
-  documentId,
-  manageFleet,
-  pending,
-  onPick,
-  onRemove,
-}: {
-  instrumentId: string;
-  documentId: string | null;
-  manageFleet: boolean;
-  pending: boolean;
-  onPick: (file: File) => void;
-  onRemove: () => void;
-}) {
-  const [docs, setDocs] = useState<DocumentRow[] | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    listDocuments("INSTRUMENT", instrumentId).then(
-      (rows) => !cancelled && setDocs(rows),
-      () => !cancelled && setDocs([]),
-    );
-    return () => {
-      cancelled = true;
-    };
-    // Re-read after an upload or removal changes the linked file.
-  }, [instrumentId, documentId]);
-
-  const doc = documentId ? docs?.find((d) => d.id === documentId) : undefined;
-
-  return (
-    <div className="grid gap-2 rounded-lg border border-border p-3">
-      <div className="flex items-center gap-2 text-sm font-medium">
-        <FileText className="size-4" />
-        Certificate file
-      </div>
-      <p className="truncate text-xs text-muted-foreground">
-        {!documentId ? "No file uploaded" : doc ? doc.fileName : docs === null ? "Loading…" : "File on record"}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        {doc?.webUrl ? (
-          <Button asChild type="button" size="sm" variant="secondary">
-            <a href={doc.webUrl} target="_blank" rel="noopener noreferrer">
-              Open
-            </a>
-          </Button>
-        ) : null}
-        {manageFleet ? (
-          <>
-            <Label
-              htmlFor="cert-upload"
-              className="inline-flex h-8 cursor-pointer items-center rounded-lg border border-input px-3 text-sm hover:bg-muted"
-            >
-              {documentId ? "Replace file" : "Upload PDF / image"}
-            </Label>
-            <input
-              id="cert-upload"
-              type="file"
-              accept="application/pdf,image/jpeg,image/png"
-              className="sr-only"
-              disabled={pending}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) onPick(file);
-              }}
-            />
-            {documentId ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="text-[#b42318] hover:bg-red-50 hover:text-[#b42318]"
-                disabled={pending}
-                onClick={onRemove}
-              >
-                Remove file
-              </Button>
-            ) : null}
-          </>
-        ) : null}
-      </div>
-      {manageFleet ? <p className="text-[11px] text-muted-foreground">PDF, JPG or PNG, up to 10 MB.</p> : null}
-    </div>
-  );
-}
-
-/** Edit a model with fresh data from GET /inventory-models/{id}. */
-function ModelEditDialog({
-  modelId,
-  categories,
-  onClose,
-  onSaved,
-}: {
-  modelId: string;
-  categories: string[];
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [initial, setInitial] = useState<CatalogFormInitial | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    loadCatalogModelAction(modelId).then((result) => {
-      if (cancelled) return;
-      if (result.success) setInitial(result.data);
-      else setError(result.error.message);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [modelId]);
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>{initial ? `Edit ${initial.sku}` : "Edit model"}</DialogTitle>
-          <DialogDescription>Rates and details for this catalog model.</DialogDescription>
-        </DialogHeader>
-        {error ? (
-          <p className="text-sm text-destructive">{error}</p>
-        ) : initial ? (
-          <CatalogForm categories={categories} initial={initial} onSaved={onSaved} />
-        ) : (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-type CertificateHistoryRow = {
-  id: string;
-  number: string;
-  type: string;
-  issuedOn: string | null;
-  expiresOn: string | null;
-  issuedBy: string;
-  current: boolean;
-};
-
-/** All certificates on file for a unit (GET /instruments/{id}/certificates). */
-function CertificateHistory({ assetId }: { assetId: string }) {
-  const [rows, setRows] = useState<CertificateHistoryRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    listCertificatesAction(assetId).then((result) => {
-      if (cancelled) return;
-      if (result.success) setRows(result.data);
-      else setError(result.error.message);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [assetId]);
-
-  return (
-    <div className="grid gap-1.5 border-t border-border pt-3">
-      <p className="text-sm font-semibold">Certificate history</p>
-      {error ? (
-        <p className="text-xs text-destructive">{error}</p>
-      ) : rows === null ? (
-        <p className="text-xs text-muted-foreground">Loading…</p>
-      ) : rows.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No certificates on file yet.</p>
-      ) : (
-        <ul className="grid max-h-40 gap-1 overflow-y-auto text-xs">
-          {rows.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center gap-x-2 rounded-md border border-border px-2 py-1">
-              <span className="font-mono">{c.number || "—"}</span>
-              <span className="text-muted-foreground">{c.type || "—"}</span>
-              <span>expires {c.expiresOn ? formatDateAu(c.expiresOn) : "—"}</span>
-              {c.issuedBy ? <span className="text-muted-foreground">by {c.issuedBy}</span> : null}
-              {c.current ? (
-                <Badge variant="secondary" className="ml-auto">
-                  Current
-                </Badge>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "anim-rise rounded-2xl border bg-white px-7 py-6 text-left shadow-[0_4px_16px_rgba(17,17,17,0.05)] transition-colors outline-none hover:border-zinc-300 focus-visible:ring-3 focus-visible:ring-brand/60",
+        active ? "border-brand-ink" : "border-zinc-200",
       )}
+    >
+      <span className="block text-[13px] font-semibold tracking-[0.08em] text-zinc-500 uppercase">
+        {label}
+      </span>
+      <span
+        className={cn(
+          "mt-3 block font-display text-[44px] leading-none font-semibold tracking-tight tabular-nums",
+          tone ?? "text-brand-ink",
+        )}
+      >
+        {value}
+      </span>
+      <span className="mt-3 block text-[15px] text-zinc-600">{hint}</span>
+    </button>
+  );
+}
+
+export function FilterField({
+  label,
+  htmlFor,
+  className,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn("grid gap-1.5", className)}>
+      <label htmlFor={htmlFor} className="text-sm font-semibold text-brand-ink">
+        {label}
+      </label>
+      {children}
     </div>
+  );
+}
+
+export function FilterSelect({
+  label,
+  id,
+  value,
+  options,
+  onChange,
+  width = "w-full sm:w-[170px]",
+}: {
+  label: string;
+  id: string;
+  value: string;
+  options: readonly { value: string; label: string }[];
+  onChange: (value: string | null) => void;
+  width?: string;
+}) {
+  return (
+    <FilterField label={label} htmlFor={id} className={width}>
+      <SelectBox
+        id={id}
+        className="h-10 w-full bg-white"
+        value={value}
+        onChange={(e) => onChange(e.target.value || null)}
+      >
+        {options.map((o) => (
+          <option key={o.value || "all"} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </SelectBox>
+    </FilterField>
+  );
+}
+
+export function EmptyRow({
+  colSpan,
+  filtered,
+  onClear,
+  children,
+}: {
+  colSpan: number;
+  filtered: boolean;
+  onClear: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <TableRow>
+      <TableCell colSpan={colSpan} className="py-10 text-center text-zinc-500">
+        {filtered ? (
+          <>
+            Nothing matches these filters.{" "}
+            <button
+              type="button"
+              onClick={onClear}
+              className="font-semibold text-brand-ink hover:underline"
+            >
+              Clear filters
+            </button>
+          </>
+        ) : (
+          children
+        )}
+      </TableCell>
+    </TableRow>
   );
 }

@@ -24,6 +24,7 @@ const DESK_PREFIXES = [
   "/clients",
   "/availability",
   "/catalog",
+  "/kits",
   "/logistics",
   "/maintenance",
   "/users",

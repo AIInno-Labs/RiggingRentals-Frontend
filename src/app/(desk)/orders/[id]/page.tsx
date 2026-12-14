@@ -6,6 +6,7 @@ import { BackLink } from "@/components/back-link";
 import { asNumber, catalogLabel } from "@/lib/values";
 import { listAssets } from "@/features/ops/api/rental-api";
 import { getOrderDetail } from "@/features/ops/api/orders-api";
+import { listKitsForQuotes } from "@/features/ops/api/kits-api";
 import { listTripsForOrder, type Trip } from "@/features/ops/api/logistics-api";
 import { OrderTripsPanel } from "@/features/logistics/components/order-trips-panel";
 import { tripAbilities } from "@/features/logistics/components/trip-panel";
@@ -56,7 +57,27 @@ async function OrderDetailPage({
   if (!detail) pageNotFound();
   const { order, items } = detail;
   const workshopOrderId = order.workshop_order_id;
-  const catalogIds = new Set(items.map((i) => i.catalog_id));
+  // Kit lines only carry the kit id, so load the kits to show what's inside them.
+  const kits = items.some((i) => !!i.kit_id) ? await listKitsForQuotes() : [];
+  const kitById = new Map(kits.map((kit) => [kit.id, kit]));
+
+  // What the hire needs per model: kit lines count as the models inside them.
+  const needs = new Map<string, { catalogId: string; label: string; qty: number }>();
+  const addNeed = (key: string, catalogId: string, label: string, qty: number) => {
+    const cur = needs.get(key);
+    needs.set(key, { catalogId, label: cur?.label ?? label, qty: (cur?.qty ?? 0) + qty });
+  };
+  for (const item of items) {
+    const kit = item.kit_id ? kitById.get(item.kit_id) : undefined;
+    if (kit) {
+      for (const part of kit.items) {
+        addNeed(part.modelId, part.modelId, `${part.modelSku} ${part.modelName}`.trim(), part.qty * item.quantity);
+      }
+    } else if (!item.kit_id) {
+      addNeed(item.catalog_id || `line:${item.id}`, item.catalog_id, catalogLabel(item.equipment_catalog), item.quantity);
+    }
+  }
+  const catalogIds = new Set([...needs.values()].map((need) => need.catalogId).filter(Boolean));
   // Workshop order and files are extras: if one fails (e.g. no permission) the page still shows.
   const noFiles = (): DocumentRow[] => [];
   const [trips, assets, workshop, quoteFiles, orderFiles] = await Promise.all([
@@ -108,17 +129,9 @@ async function OrderDetailPage({
 
   const proofs = quoteFiles.filter((f) => f.docTypeCode === "QUOTE_TNC_PROOF");
 
-  const certRows = (items ?? []).map((item) => {
-    const row = item as {
-      catalog_id: string;
-      quantity: number;
-      equipment_catalog:
-        | { sku: string; name: string }
-        | { sku: string; name: string }[]
-        | null;
-    };
+  const certRows = [...needs.values()].map((row) => {
     const forCat = (assets ?? []).filter(
-      (a) => (a as { catalog_id: string }).catalog_id === row.catalog_id,
+      (a) => !!row.catalogId && (a as { catalog_id: string }).catalog_id === row.catalogId,
     );
     const valid = forCat.filter((a) => {
       const asset = a as {
@@ -131,8 +144,8 @@ async function OrderDetailPage({
       return !certBlocksHire(asset.certificate_expires_at, hireStart);
     }).length;
     return {
-      label: catalogLabel(row.equipment_catalog),
-      qty: row.quantity,
+      label: row.label,
+      qty: row.qty,
       physical: forCat.length,
       valid,
     };
@@ -246,10 +259,31 @@ async function OrderDetailPage({
                         equipment_catalog: { sku: string; name: string } | { sku: string; name: string }[] | null;
                       };
                       const label = catalogLabel(row.equipment_catalog);
+                      const kit = item.kit_id ? kitById.get(item.kit_id) : undefined;
                       return (
                         <TableRow key={row.id}>
                           <TableCell className="whitespace-normal">
+                            {item.kit_id ? (
+                              <span className="mr-2 inline-flex h-6 items-center rounded-full bg-brand-ink px-2.5 align-middle text-[12px] font-semibold text-brand">
+                                Kit
+                              </span>
+                            ) : null}
                             <span className="font-semibold text-brand-ink">{label && label !== "—" ? label : row.category || "—"}</span>
+                            {item.kit_id && item.rate_override ? (
+                              <span className="ml-2 inline-flex h-6 items-center rounded-full bg-amber-100 px-2.5 align-middle text-[12px] font-semibold text-amber-800">
+                                Edited for this quote
+                              </span>
+                            ) : null}
+                            {kit && kit.items.length > 0 ? (
+                              <ul className="mt-1.5 grid gap-0.5 text-[13px] text-zinc-600">
+                                {kit.items.map((part) => (
+                                  <li key={part.modelId}>
+                                    <span className="tabular-nums font-semibold text-brand-ink">{part.qty * row.quantity}×</span>{" "}
+                                    <span className="font-mono text-[12px] text-zinc-500">{part.modelSku}</span> {part.modelName}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
                             {row.line_notes ? <span className="mt-0.5 block text-[13px] text-zinc-500">{row.line_notes}</span> : null}
                           </TableCell>
                           <TableCell className="tabular-nums">{row.quantity}</TableCell>

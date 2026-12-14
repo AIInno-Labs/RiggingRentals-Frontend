@@ -2,6 +2,7 @@ import { ACTIVE_ORDER_STATUSES, ORDER_STATUSES, type OrderStatus } from "@/featu
 import { ApiError } from "@/features/super-admin/api/contract";
 import { request } from "@/features/super-admin/api/http/client";
 import { getClient, listClients, type ApiClientRow } from "@/features/ops/api/rental-api";
+import { listKits } from "@/features/ops/api/kits-api";
 
 /**
  * Quotes are the hire the desk builds. The API stores them on /quotes
@@ -133,29 +134,65 @@ export type BookedLineRow = {
 export async function listBookedLines(): Promise<BookedLineRow[]> {
   const [quotes, clients, facts] = await Promise.all([listQuoteDtos(), listClients(), loadOrderFacts()]);
   const byId = new Map(clients.map((client) => [client.id, client]));
+  const active = quotes.filter(
+    (quote) => ACTIVE_ORDER_STATUSES.includes(statusOf(quote, facts)) && quote.hireStart && quote.hireEnd,
+  );
+  // A kit line holds every model in the kit (the order itself has one line per model).
+  const kitItems = new Map<string, { modelId: string; qty: number }[]>();
+  if (active.some((quote) => (quote.lines ?? []).some((line) => line.kitId))) {
+    const kits = await listKits().catch(() => []);
+    for (const kit of kits) kitItems.set(kit.id, kit.items.map((item) => ({ modelId: item.modelId, qty: item.qty })));
+  }
   const rows: BookedLineRow[] = [];
-  for (const quote of quotes) {
+  for (const quote of active) {
     const status = statusOf(quote, facts);
-    if (!ACTIVE_ORDER_STATUSES.includes(status) || !quote.hireStart || !quote.hireEnd) continue;
     const client = quote.customerId ? byId.get(quote.customerId) : undefined;
+    const order = {
+      id: quote.id,
+      order_number: displayNumber(quote),
+      status,
+      start_at: quote.hireStart ?? "",
+      end_at: quote.hireEnd ?? "",
+      off_rent_at: null,
+      client_name: client?.company_name ?? "",
+    };
     for (const line of quote.lines ?? []) {
+      if (line.kitId) {
+        for (const item of kitItems.get(line.kitId) ?? []) {
+          rows.push({ catalog_id: item.modelId, quantity: item.qty * (line.qty ?? 0), order });
+        }
+        continue;
+      }
       if (!line.modelId) continue;
-      rows.push({
-        catalog_id: line.modelId,
-        quantity: line.qty ?? 0,
-        order: {
-          id: quote.id,
-          order_number: displayNumber(quote),
-          status,
-          start_at: quote.hireStart,
-          end_at: quote.hireEnd,
-          off_rent_at: null,
-          client_name: client?.company_name ?? "",
-        },
-      });
+      rows.push({ catalog_id: line.modelId, quantity: line.qty ?? 0, order });
     }
   }
   return rows;
+}
+
+/** An open (not yet confirmed) quote that has a kit on it. */
+export type KitQuoteUse = { kitId: string; quoteId: string; quoteNumber: string; clientName: string };
+
+/** Open quotes per kit (Kits page side panel). */
+export async function listKitQuoteUses(): Promise<KitQuoteUse[]> {
+  const [quotes, clients] = await Promise.all([listQuoteDtos(), listClients()]);
+  const byId = new Map(clients.map((client) => [client.id, client]));
+  const uses: KitQuoteUse[] = [];
+  for (const quote of quotes) {
+    if (toOrderStatus(quote.status) !== "draft") continue;
+    const seen = new Set<string>();
+    for (const line of quote.lines ?? []) {
+      if (!line.kitId || seen.has(line.kitId)) continue;
+      seen.add(line.kitId);
+      uses.push({
+        kitId: line.kitId,
+        quoteId: quote.id,
+        quoteNumber: displayNumber(quote),
+        clientName: (quote.customerId ? byId.get(quote.customerId)?.company_name : "") ?? "",
+      });
+    }
+  }
+  return uses.sort((a, b) => a.quoteNumber.localeCompare(b.quoteNumber));
 }
 
 /** One equipment line on an order. */
@@ -183,8 +220,8 @@ export async function listOrderLines(): Promise<OrderLineRow[]> {
         quantity: line.qty ?? 0,
         unit_rate: money(line.dailyRate),
         rate_basis: "daily",
-        sku: line.sku ?? "",
-        name: line.modelName || line.categoryName || "",
+        sku: line.sku ?? line.kitSku ?? "",
+        name: line.modelName || line.kitName || line.categoryName || "",
       });
     }
   }
@@ -249,7 +286,10 @@ export type OrderCatalogRef = {
 export type OrderItemRecord = {
   id: string;
   order_id: string;
+  /** Blank on a kit line. */
   catalog_id: string;
+  /** A kit line (quantity = how many kits); null for a single model. */
+  kit_id: string | null;
   quantity: number;
   daily_rate: number;
   weekly_rate: number;
@@ -337,8 +377,11 @@ export type QuoteDraftInput = {
 
 export type QuoteDraftLine = {
   id?: string;
+  /** Blank on a kit line. */
   category: string;
   catalog_id: string;
+  /** A kit line: category / catalog_id are ignored, quantity = how many kits. */
+  kit_id?: string;
   quantity: number;
   line_notes: string;
   daily_rate?: number;
@@ -359,7 +402,7 @@ export type QuoteDraftLine = {
 export async function createQuoteDraft(
   input: QuoteDraftInput,
 ): Promise<{ id: string; order_number: string; incomplete?: string }> {
-  const lines = resolveLines(input.items, await loadLineRefs());
+  const lines = resolveLines(input.items, await loadLineRefs(input.items.some((item) => !!item.kit_id)));
   const saved = await request<BackendQuote>("POST", "/quotes", {
     body: headerForDraft(null, input),
   });
@@ -381,7 +424,7 @@ export async function updateQuoteDraft(
   if (current.orderId) {
     throw new ApiError("VALIDATION", "This quote has already been converted to an order.", 400);
   }
-  const lines = resolveLines(input.items, await loadLineRefs());
+  const lines = resolveLines(input.items, await loadLineRefs(input.items.some((item) => !!item.kit_id)));
   const saved = await request<BackendQuote>("PUT", `/quotes/${id}`, {
     body: headerForDraft(current, input),
   });
@@ -423,10 +466,12 @@ export async function saveQuoteLineNotes(
     body: {
       categoryId: line.categoryId,
       modelId: line.modelId,
+      kitId: line.kitId ?? null,
       qty: line.qty,
       dailyRate: line.dailyRate,
       weeklyRate: line.weeklyRate,
       monthlyRate: line.monthlyRate,
+      finalPrice: line.finalPrice ?? null,
       rateOverridden: line.rateOverridden === true,
       lineNotes,
       sortOrder: line.sortOrder,
@@ -468,15 +513,22 @@ type Page<T> = { content?: T[]; totalPages?: number };
 
 type BackendQuoteLine = {
   id: string;
-  categoryId: string;
+  /** Null on a kit line (a kit spans several categories). */
+  categoryId: string | null;
   categoryName: string | null;
   modelId: string | null;
   sku: string | null;
   modelName: string | null;
+  /** Set on a kit line instead of category / model. qty = how many kits. */
+  kitId?: string | null;
+  kitSku?: string | null;
+  kitName?: string | null;
   qty: number | null;
   dailyRate: number | null;
   weeklyRate: number | null;
   monthlyRate: number | null;
+  /** A flat price for the whole line; not edited by the desk yet, kept as is. */
+  finalPrice?: number | null;
   rateOverridden: boolean | null;
   lineNotes: string | null;
   sortOrder: number | null;
@@ -512,6 +564,7 @@ type BackendQuote = {
 type LineRefs = {
   categories: { id: string; name: string }[];
   models: { id: string; categoryId: string | null }[];
+  kits: { id: string }[];
 };
 
 function money(value: number | null | undefined): number {
@@ -626,16 +679,17 @@ function toDetail(quote: BackendQuote, client: ApiClientRow | null, facts: Map<s
       id: line.id,
       order_id: quote.id,
       catalog_id: line.modelId ?? "",
+      kit_id: line.kitId ?? null,
       quantity: line.qty ?? 1,
       daily_rate: money(line.dailyRate),
       weekly_rate: money(line.weeklyRate),
       monthly_rate: money(line.monthlyRate),
       line_notes: text(line.lineNotes),
       rate_override: line.rateOverridden === true,
-      category: line.categoryName,
+      category: line.kitId ? "Kit" : line.categoryName,
       equipment_catalog: {
-        sku: text(line.sku),
-        name: line.modelName || line.categoryName || "",
+        sku: text(line.sku ?? line.kitSku),
+        name: line.modelName || line.kitName || line.categoryName || "",
         dimensions: null,
         category: line.categoryName,
         daily_rate: money(line.dailyRate),
@@ -692,21 +746,26 @@ function headerFromExisting(
   };
 }
 
-async function loadLineRefs(): Promise<LineRefs> {
-  const [categories, models] = await Promise.all([
+async function loadLineRefs(withKits: boolean): Promise<LineRefs> {
+  const [categories, models, kits] = await Promise.all([
     listAll<{ id: string; name: string }>("/equipment-categories"),
     listAll<{ id: string; categoryId: string | null }>("/inventory-models"),
+    withKits ? listAll<{ id: string }>("/kits") : Promise.resolve([]),
   ]);
-  return { categories, models };
+  return { categories, models, kits };
 }
 
 type LineBody = {
-  categoryId: string;
+  /** Null on a kit line. */
+  categoryId: string | null;
   modelId: string | null;
+  kitId: string | null;
   qty: number;
   dailyRate: number | null;
   weeklyRate: number | null;
   monthlyRate: number | null;
+  /** Kept from the saved line (the desk doesn't edit it); null on new lines. */
+  finalPrice: number | null;
   rateOverridden: boolean;
   lineNotes: string;
   sortOrder: number;
@@ -721,6 +780,28 @@ type ResolvedLine = { id?: string; body: LineBody };
  */
 function resolveLines(items: QuoteDraftLine[], refs: LineRefs): ResolvedLine[] {
   return items.map((item, index) => {
+    if (item.kit_id) {
+      if (!refs.kits.some((row) => row.id === item.kit_id)) {
+        throw new ApiError("VALIDATION", `Line ${index + 1}: that kit no longer exists. Remove it and add the kit again.`, 400);
+      }
+      return {
+        id: item.id,
+        body: {
+          categoryId: null,
+          modelId: null,
+          kitId: item.kit_id,
+          qty: item.quantity,
+          // Not changed for this quote: send nothing and the API uses the kit's own price.
+          dailyRate: item.rate_override ? item.daily_rate ?? null : null,
+          weeklyRate: item.rate_override ? item.weekly_rate ?? null : null,
+          monthlyRate: item.rate_override ? item.monthly_rate ?? null : null,
+          finalPrice: null,
+          rateOverridden: item.rate_override === true,
+          lineNotes: item.line_notes,
+          sortOrder: index,
+        },
+      };
+    }
     let categoryId: string | undefined;
     if (item.catalog_id) {
       const model = refs.models.find((row) => row.id === item.catalog_id);
@@ -745,10 +826,12 @@ function resolveLines(items: QuoteDraftLine[], refs: LineRefs): ResolvedLine[] {
       body: {
         categoryId,
         modelId: item.catalog_id || null,
+        kitId: null,
         qty: item.quantity,
         dailyRate: item.daily_rate ?? null,
         weeklyRate: item.weekly_rate ?? null,
         monthlyRate: item.monthly_rate ?? null,
+        finalPrice: null,
         rateOverridden: item.rate_override === true,
         lineNotes: item.line_notes,
         sortOrder: index,
@@ -762,8 +845,9 @@ const sameNumber = (a: number | null | undefined, b: number | null | undefined) 
 /** True when the saved line already matches what the form would send. */
 function lineUnchanged(saved: BackendQuoteLine, body: LineBody): boolean {
   return (
-    saved.categoryId === body.categoryId &&
+    (saved.categoryId ?? null) === body.categoryId &&
     (saved.modelId ?? null) === body.modelId &&
+    (saved.kitId ?? null) === body.kitId &&
     sameNumber(saved.qty, body.qty) &&
     (saved.rateOverridden === true) === body.rateOverridden &&
     (saved.lineNotes ?? "") === (body.lineNotes ?? "") &&
@@ -787,7 +871,10 @@ async function syncLines(quoteId: string, current: BackendQuoteLine[], lines: Re
     if (saved) {
       kept.add(saved.id);
       if (!lineUnchanged(saved, body)) {
-        await request("PUT", `/quotes/${quoteId}/lines/${saved.id}`, { body });
+        // Keep a flat line price set elsewhere, unless the line now points at something else.
+        const same = (saved.kitId ?? null) === body.kitId && (saved.modelId ?? null) === body.modelId;
+        const finalPrice = same ? saved.finalPrice ?? null : null;
+        await request("PUT", `/quotes/${quoteId}/lines/${saved.id}`, { body: { ...body, finalPrice } });
       }
     } else {
       await request("POST", `/quotes/${quoteId}/lines`, { body });

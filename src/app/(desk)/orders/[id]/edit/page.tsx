@@ -8,6 +8,7 @@ import { asNumber } from "@/lib/values";
 import { listAssets, listCatalog, listClients } from "@/features/ops/api/rental-api";
 import { listCategories } from "@/features/ops/api/fleet-admin-api";
 import { getOrderDetail } from "@/features/ops/api/orders-api";
+import { listKitsForQuotes } from "@/features/ops/api/kits-api";
 import {
   OrderBuilderForm,
   type OrderBuilderInitial,
@@ -47,11 +48,12 @@ async function EditDraftOrderPage({
     pageNotFound();
   }
 
-  const [clients, models, assets, categories] = await Promise.all([
+  const [clients, models, assets, categories, kits] = await Promise.all([
     listClients(),
     listCatalog(),
     listAssets(),
     listCategories().catch(() => []),
+    listKitsForQuotes(),
   ]);
   const catalog = models.filter((row) => row.is_active);
 
@@ -134,6 +136,7 @@ async function EditDraftOrderPage({
         id: string;
         category: string | null;
         catalog_id: string | null;
+        kit_id: string | null;
         quantity: number;
         daily_rate: number;
         weekly_rate: number;
@@ -150,7 +153,8 @@ async function EditDraftOrderPage({
         : it.equipment_catalog;
       return {
         id: it.id,
-        category: it.category ?? "",
+        ...(it.kit_id ? { kit_id: it.kit_id } : {}),
+        category: it.kit_id ? "" : (it.category ?? ""),
         catalog_id: it.catalog_id ?? "",
         quantity: it.quantity,
         daily_rate: asNumber(it.daily_rate),
@@ -175,6 +179,7 @@ async function EditDraftOrderPage({
         categories={categories.map((c) => c.name)}
         clients={clientOpts}
         catalog={catalogOpts}
+        kits={kits}
         defaultClientId={o.client_id}
         initial={initial}
         title={`Edit ${o.order_number}`}

@@ -127,7 +127,7 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
           label: "Yard",
           title: "Availability, logistics, catalog",
           home: "/availability",
-          match: ["/availability", "/logistics", "/catalog"],
+          match: ["/availability", "/logistics", "/catalog", "/kits"],
           minors: [
             {
               href: "/availability",
@@ -142,6 +142,7 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
               accessKey: "LOGISTICS_VIEW",
             },
             { href: "/catalog", label: "Catalog", title: "Fleet & rates", accessKey: "CATALOG_VIEW" },
+            { href: "/kits", label: "Kits", title: "Bundles of models", accessKey: "KITS_VIEW" },
           ],
         },
         {

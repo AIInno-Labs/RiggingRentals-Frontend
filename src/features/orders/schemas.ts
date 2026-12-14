@@ -4,9 +4,12 @@ import { ORDER_STATUSES } from "@/features/domain/types";
 export const orderItemInputSchema = z
   .object({
     id: z.string().guid().optional(),
-    category: z.string().min(1, "Select a category"),
+    /** Blank on a kit line. */
+    category: z.string().default(""),
     /** Empty string allowed on draft quotes (category-only). */
     catalog_id: z.union([z.literal(""), z.string().guid("Invalid equipment")]),
+    /** A kit line: quantity = how many kits. */
+    kit_id: z.string().guid("Invalid kit").optional(),
     quantity: z
       .number({ error: "Quantity must be a number" })
       .int("Quantity must be a whole number")
@@ -17,7 +20,7 @@ export const orderItemInputSchema = z
     monthly_rate: z.number().nonnegative().optional(),
     rate_override: z.boolean().default(false),
   })
-  .refine((row) => !!row.category.trim(), {
+  .refine((row) => !!row.kit_id || !!row.category.trim(), {
     message: "Select a category",
     path: ["category"],
   });

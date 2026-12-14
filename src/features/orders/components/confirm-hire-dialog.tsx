@@ -1,22 +1,16 @@
 "use client";
 
-import { SelectBox } from "@/components/ui/select-box";
 import { useState, useTransition } from "react";
+import { CircleCheck } from "lucide-react";
+import { toast } from "sonner";
+import { SelectBox } from "@/components/ui/select-box";
+import { Input } from "@/components/ui/input";
 import { recordHireAcceptanceAction } from "@/features/orders/hire-acceptance";
 import { updateOrderStatusAction } from "@/features/orders/actions";
 import { AcceptanceProofUploader } from "@/features/orders/components/acceptance-proof-uploader";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { toast } from "sonner";
+import { FormDialog } from "@/features/super-admin/components/common/overlays";
+import { Field } from "@/features/super-admin/components/common/form-parts";
+import { Note } from "@/features/super-admin/components/common/layout-parts";
 import { formatDateTimeAu } from "@/lib/format-date";
 
 type Props = {
@@ -29,6 +23,14 @@ type Props = {
   onConfirmed?: () => void;
 };
 
+const METHODS = [
+  { value: "email_reply", label: "Email reply" },
+  { value: "phone", label: "Phone" },
+  { value: "signed_pdf", label: "Signed PDF" },
+  { value: "in_person", label: "In person" },
+];
+
+/** Confirm a quote: record who accepted the hire T&Cs (once), then send it to the workshop. */
 export function ConfirmHireDialog({
   open,
   onOpenChange,
@@ -41,22 +43,24 @@ export function ConfirmHireDialog({
   const [pending, start] = useTransition();
   const [name, setName] = useState(acceptedBy ?? "");
   const [method, setMethod] = useState("email_reply");
+  const [error, setError] = useState<string | null>(null);
   const alreadyAccepted = !!acceptedAt;
 
   function submit() {
+    if (!alreadyAccepted && !name.trim()) {
+      setError("Enter who accepted the hire T&Cs.");
+      return;
+    }
+    setError(null);
     start(async () => {
       if (!alreadyAccepted) {
-        if (!name.trim()) {
-          toast.error("Who accepted the hire T&Cs?");
-          return;
-        }
         const accept = await recordHireAcceptanceAction({
           order_id: orderId,
           accepted_by: name.trim(),
           method,
         });
         if (!accept.success) {
-          toast.error(accept.error.message);
+          setError(accept.error.message);
           return;
         }
       }
@@ -66,82 +70,65 @@ export function ConfirmHireDialog({
         status: "confirmed",
       });
       if (!result.success) {
-        toast.error(result.error.message);
+        setError(result.error.message);
         return;
       }
-      toast.success("Confirmed — sent to workshop");
+      toast.success(`${orderNumber} confirmed and sent to the workshop`);
       onOpenChange(false);
       onConfirmed?.();
     });
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Confirm {orderNumber}</DialogTitle>
-          <DialogDescription>
-            Record hire T&amp;Cs acceptance, then lock stock for the yard.
-          </DialogDescription>
-        </DialogHeader>
-
-        {alreadyAccepted ? (
-          <div className="rounded-xl border border-[#2f6f4e]/30 bg-[#2f6f4e]/10 px-3 py-2.5 text-sm">
-            <p className="font-semibold text-[#1f4a34]">Already accepted</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Confirm ${orderNumber}`}
+      subtitle="Record the hire T&Cs acceptance, then lock the stock for the yard."
+      error={error}
+      pending={pending}
+      submitLabel="Confirm & send to workshop"
+      onSubmit={submit}
+    >
+      {alreadyAccepted ? (
+        <div className="mb-5 flex items-start gap-3 rounded-xl border border-emerald-700/20 bg-emerald-50 px-4 py-3">
+          <CircleCheck aria-hidden className="mt-0.5 size-5 shrink-0 text-emerald-700" />
+          <div>
+            <p className="font-semibold text-emerald-900">Hire T&amp;Cs already accepted</p>
+            <p className="mt-0.5 text-sm text-emerald-800/80">
               {acceptedBy || "Customer"}
               {acceptedAt ? ` · ${formatDateTimeAu(acceptedAt)}` : ""}
             </p>
           </div>
-        ) : (
-          <div className="grid gap-3">
-            <div className="grid gap-1">
-              <Label htmlFor="confirm_accepted_by">Accepted by (name)</Label>
-              <Input
-                id="confirm_accepted_by"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Sam from site"
-                autoComplete="name"
-              />
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor="confirm_method">How</Label>
-              <SelectBox
-                id="confirm_method"
-                className="w-full"
-                value={method}
-                onChange={(e) => setMethod(e.target.value)}
-              >
-                <option value="email_reply">Email reply</option>
-                <option value="phone">Phone</option>
-                <option value="signed_pdf">Signed PDF</option>
-                <option value="in_person">In person</option>
-              </SelectBox>
-            </div>
-            <AcceptanceProofUploader orderId={orderId} />
-          </div>
-        )}
+        </div>
+      ) : (
+        <>
+          <Field label="Accepted by" htmlFor="confirm_accepted_by" required hint="Who agreed to the hire T&Cs">
+            <Input
+              id="confirm_accepted_by"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Sam from site"
+              autoComplete="name"
+              maxLength={120}
+            />
+          </Field>
+          <Field label="How they accepted" htmlFor="confirm_method">
+            <SelectBox id="confirm_method" className="w-full" value={method} onChange={(e) => setMethod(e.target.value)}>
+              {METHODS.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </SelectBox>
+          </Field>
+          <AcceptanceProofUploader orderId={orderId} />
+        </>
+      )}
 
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={pending}
-            onClick={() => onOpenChange(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            disabled={pending || (!alreadyAccepted && !name.trim())}
-            onClick={submit}
-            className="bg-[#f5d400] text-[#111111] hover:bg-[#e6c600]"
-          >
-            {pending ? "Confirming…" : "Confirm & send to workshop"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <Note tone="muted" className="mt-2">
+        Confirming locks the stock for these dates and puts the job on the workshop&apos;s Dispatch list.
+      </Note>
+    </FormDialog>
   );
 }

@@ -29,8 +29,11 @@ import { PendingLabel } from "@/components/spinner";
 import {
   BrandCheckbox,
   Field,
+  Segmented,
   SelectBox,
 } from "@/features/super-admin/components/common/form-parts";
+import { KitLineDialog } from "@/features/kits/components/kit-line-dialog";
+import { completeKits } from "@/features/ops/api/kits-api";
 import {
   DetailList,
   PageHeader,
@@ -41,7 +44,7 @@ import { ToneBadge } from "@/features/super-admin/components/common/badges";
 import { hireWindow } from "@/features/orders/components/order-pipeline-table";
 import { ConfirmDialog } from "@/features/super-admin/components/common/overlays";
 import { cn } from "@/lib/utils";
-import { ChevronDown, Plus, Search, Trash2 } from "lucide-react";
+import { ChevronDown, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 type ClientOpt = {
@@ -62,10 +65,31 @@ type CatalogOpt = {
   available_count?: number;
 };
 
+/** A kit the quote can use (from /kits). */
+export type KitOpt = {
+  id: string;
+  sku: string;
+  name: string;
+  active: boolean;
+  daily_rate: number;
+  weekly_rate: number;
+  monthly_rate: number;
+  items: {
+    modelId: string;
+    modelSku: string;
+    modelName: string;
+    qty: number;
+    dailyRate: number;
+  }[];
+};
+
 type Line = {
   id?: string;
+  /** Blank on a kit line. */
   category: string;
   catalog_id: string;
+  /** A kit line: quantity = how many kits, priced at the kit's rate. */
+  kit_id?: string;
   quantity: number;
   available?: number;
   rate?: number;
@@ -120,6 +144,7 @@ function clampQty(raw: string, fallback = 1): number {
 export function OrderBuilderForm({
   clients,
   catalog,
+  kits = [],
   categories = [],
   defaultClientId = "",
   defaultStart = "",
@@ -136,6 +161,8 @@ export function OrderBuilderForm({
   title?: string;
   clients: ClientOpt[];
   catalog: CatalogOpt[];
+  /** Kits (Yard → Kits). Inactive ones only show on lines that already have them. */
+  kits?: KitOpt[];
   /** Equipment categories from the backend (Catalog → Categories). */
   categories?: string[];
   defaultClientId?: string;
@@ -220,6 +247,22 @@ export function OrderBuilderForm({
     () => new Map(catalog.map((c) => [c.id, c])),
     [catalog],
   );
+  const kitMap = useMemo(() => new Map(kits.map((k) => [k.id, k])), [kits]);
+  const activeKits = useMemo(() => kits.filter((k) => k.active), [kits]);
+  // Free units per model the kit lines are checked against (dates' window once known, else the yard now).
+  const windowQtyRef = useRef<Record<string, number> | null>(null);
+
+  /* ---------- kits ---------- */
+  const [addMode, setAddMode] = useState<"models" | "kits">("models");
+  const [pickKitId, setPickKitId] = useState("");
+  const [pickKitQty, setPickKitQty] = useState("1");
+  /** Index of the kit line open in "Edit kit for this quote". */
+  const [kitEditIdx, setKitEditIdx] = useState<number | null>(null);
+
+  function kitFreeMap(): Record<string, number> {
+    if (windowQtyRef.current) return windowQtyRef.current;
+    return Object.fromEntries(catalog.map((c) => [c.id, c.available_count ?? 0]));
+  }
 
   const uniqueClients = useMemo(() => {
     const seen = new Set<string>();
@@ -273,6 +316,7 @@ export function OrderBuilderForm({
     deliveryRequired,
     pickupRequired,
     lines: lines.map((l) => [
+      l.kit_id ?? "",
       l.category,
       l.catalog_id,
       l.quantity,
@@ -333,6 +377,7 @@ export function OrderBuilderForm({
     end: string,
     opts?: { skipAvailability?: boolean; availableHint?: number },
   ): Promise<Line> {
+    if (line.kit_id) return computeKitLine(line, start, end);
     const inCat = line.category
       ? catalog.filter((c) => c.category === line.category)
       : [];
@@ -409,6 +454,53 @@ export function OrderBuilderForm({
     };
   }
 
+  /** A kit line: the kit's price (or this quote's own), and how many whole kits are free. */
+  function computeKitLine(line: Line, start: string, end: string): Line {
+    const kit = line.kit_id ? kitMap.get(line.kit_id) : undefined;
+    const daily = line.rate_override ? (line.daily_rate ?? kit?.daily_rate ?? 0) : (kit?.daily_rate ?? line.daily_rate ?? 0);
+    const weekly = line.rate_override ? (line.weekly_rate ?? kit?.weekly_rate ?? 0) : (kit?.weekly_rate ?? line.weekly_rate ?? 0);
+    const monthly = line.rate_override ? (line.monthly_rate ?? kit?.monthly_rate ?? 0) : (kit?.monthly_rate ?? line.monthly_rate ?? 0);
+    const available = kit ? completeKits(kit.items, kitFreeMap()).count : undefined;
+    let rate: number | undefined;
+    if (start && end) {
+      try {
+        const days = billableDaysBetween(dateToStartIso(start), dateToEndIso(end));
+        if (days > 0) {
+          rate = calculateTieredRate({ days, dailyRate: daily, weeklyRate: weekly, monthlyRate: monthly }).amount;
+        }
+      } catch {
+        rate = undefined;
+      }
+    }
+    return { ...line, available, daily_rate: daily, weekly_rate: weekly, monthly_rate: monthly, rate };
+  }
+
+  function addKitLine() {
+    const kit = kitMap.get(pickKitId);
+    if (!kit) {
+      toast.error("Pick a kit to add");
+      return;
+    }
+    const quantity = clampQty(pickKitQty);
+    const blank = (l: Line) => !l.kit_id && !l.category.trim() && !l.catalog_id;
+    // Replace the empty starter line instead of leaving it above the kit.
+    const base = linesRef.current.filter((l) => !blank(l));
+    const index = base.length;
+    setLines(base);
+    linesRef.current = base;
+    void refreshLine(index, {
+      category: "",
+      catalog_id: "",
+      kit_id: kit.id,
+      quantity,
+      line_notes: "",
+      rate_override: false,
+    });
+    setPickKitId("");
+    setPickKitQty("1");
+    toast.success(`${kit.name} added`);
+  }
+
   async function refreshLine(index: number, next: Line) {
     const copy = [...linesRef.current];
     copy[index] = next;
@@ -449,6 +541,7 @@ export function OrderBuilderForm({
   useEffect(() => {
     if (!startAt || !endAt) {
       availGen.current += 1;
+      windowQtyRef.current = null;
       setWindowQty(null);
       return;
     }
@@ -461,6 +554,7 @@ export function OrderBuilderForm({
       }).then((r) => {
         if (gen !== availGen.current) return;
         if (!r.success) return;
+        windowQtyRef.current = r.data;
         setWindowQty(r.data);
         void refreshAllLinesFromWindow(startAt, endAt, r.data, gen);
       });
@@ -546,11 +640,12 @@ export function OrderBuilderForm({
         return;
       }
       const items = lines
-        .filter((l) => l.category.trim())
+        .filter((l) => l.kit_id || l.category.trim())
         .map((l) => ({
           ...(l.id ? { id: l.id } : {}),
-          category: l.category,
-          catalog_id: l.catalog_id || "",
+          ...(l.kit_id ? { kit_id: l.kit_id } : {}),
+          category: l.kit_id ? "" : l.category,
+          catalog_id: l.kit_id ? "" : l.catalog_id || "",
           quantity: clampQty(String(l.quantity)),
           line_notes: l.line_notes ?? "",
           daily_rate: l.daily_rate,
@@ -559,20 +654,18 @@ export function OrderBuilderForm({
           rate_override: l.rate_override === true,
         }));
       if (items.length === 0) {
-        toast.error("Add at least one equipment line with a category");
+        toast.error("Add a kit, or an equipment line with a category");
         return;
       }
-      const over = lines.find(
-        (l) => l.catalog_id && l.available != null && l.quantity > l.available,
-      );
-      if (over) {
-        const c = catalogMap.get(over.catalog_id);
-        const yard = c?.available_count ?? 0;
-        toast.error(
-          `Need ${over.quantity}× ${c?.label ?? "item"} for these dates but ${over.available} are free (${yard} in yard; other quotes/hires hold the rest).`,
-        );
-        return;
-      }
+      // Quotes never block stock: short lines are only a warning (checked again when confirming).
+      const shortSkus = lines
+        .filter(
+          (l) =>
+            (l.catalog_id || l.kit_id) &&
+            l.available != null &&
+            l.quantity > l.available,
+        )
+        .map(skuOf);
 
       const payload = {
         client_id: clientId,
@@ -609,9 +702,15 @@ export function OrderBuilderForm({
       toast.success(
         initial
           ? `Quote ${result.data.order_number} updated`
-          : `Quote ${result.data.order_number} saved. Confirm it from Orders`,
+          : `Quote ${result.data.order_number} saved`,
       );
-      router.push(initial ? `/orders/${initial.orderId}` : "/pipeline");
+      if (shortSkus.length) {
+        toast.warning(
+          `Not enough free stock for ${shortSkus.join(", ")} on these dates. Check before confirming.`,
+        );
+      }
+      // Saving (new or edited) goes back to the Quotes list.
+      router.push("/pipeline?status=draft");
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save quote");
@@ -630,15 +729,23 @@ export function OrderBuilderForm({
       hireDays = 0;
     }
   }
-  const usedLines = lines.filter((l) => l.category.trim());
+  const usedLines = lines.filter((l) => l.kit_id || l.category.trim());
+  const kitLines = usedLines.filter((l) => l.kit_id);
+  const kitUnits = kitLines.reduce((sum, l) => {
+    const kit = kitMap.get(l.kit_id ?? "");
+    return sum + (kit ? kit.items.reduce((s, i) => s + i.qty, 0) * l.quantity : 0);
+  }, 0);
   const ratePending = usedLines.filter((l) => !l.daily_rate);
   const overLines = lines.filter(
-    (l) => l.catalog_id && l.available != null && l.quantity > l.available,
+    (l) =>
+      (l.catalog_id || l.kit_id) && l.available != null && l.quantity > l.available,
   );
   const skuOf = (l: Line) =>
-    l.catalog_id
-      ? (catalogMap.get(l.catalog_id)?.label.split(" — ")[0] ?? "")
-      : "";
+    l.kit_id
+      ? (kitMap.get(l.kit_id)?.sku ?? "Kit")
+      : l.catalog_id
+        ? (catalogMap.get(l.catalog_id)?.label.split(" — ")[0] ?? "")
+        : "";
   const cancelHref = initial ? `/orders/${initial.orderId}` : "/pipeline";
   const FORM_ID = "quote-builder";
 
@@ -649,7 +756,11 @@ export function OrderBuilderForm({
         title={
           title ?? (initial ? `Quote ${initial.orderNumber}` : "New quote")
         }
-        description="Pick the client and dates, add equipment, then save."
+        description={
+          activeKits.length
+            ? "Pick the client and dates, add models or kits, then save."
+            : "Pick the client and dates, add equipment, then save."
+        }
         actions={
           <>
             <Button asChild variant="outline" className={SA_BUTTON.outline}>
@@ -852,7 +963,9 @@ export function OrderBuilderForm({
                     Equipment
                   </h3>
                   <p className="mt-0.5 text-sm text-zinc-500">
-                    Category first; pick the model to lock in rates.
+                    {kits.length
+                      ? "Add single models, ready-made kits, or both."
+                      : "Category first; pick the model to lock in rates."}
                     {startAt && endAt ? (
                       <>
                         {" "}
@@ -866,26 +979,89 @@ export function OrderBuilderForm({
                     ) : null}
                   </p>
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className={SA_BUTTON.outline}
-                  onClick={() => {
-                    setLines([
-                      ...linesRef.current,
-                      {
-                        category: "",
-                        catalog_id: "",
-                        quantity: 1,
-                        line_notes: "",
-                      },
-                    ]);
-                    setOpenLine(linesRef.current.length);
-                  }}
-                >
-                  <Plus className="size-4" /> Add line
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeKits.length ? (
+                    <Segmented<"models" | "kits">
+                      size="lg"
+                      ariaLabel="Add"
+                      value={addMode}
+                      onChange={setAddMode}
+                      options={[
+                        { value: "models", label: "Single models" },
+                        { value: "kits", label: "Kits" },
+                      ]}
+                    />
+                  ) : null}
+                  {addMode === "models" || !activeKits.length ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className={SA_BUTTON.outline}
+                      onClick={() => {
+                        setLines([
+                          ...linesRef.current,
+                          {
+                            category: "",
+                            catalog_id: "",
+                            quantity: 1,
+                            line_notes: "",
+                          },
+                        ]);
+                        setOpenLine(linesRef.current.length);
+                      }}
+                    >
+                      <Plus className="size-4" /> Add line
+                    </Button>
+                  ) : null}
+                </div>
               </div>
+
+              {addMode === "kits" && activeKits.length ? (
+                <div className="mx-7 mb-5 rounded-xl border border-zinc-200 bg-zinc-50/60 px-5 pt-4 pb-4">
+                  <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_96px_auto]">
+                    <Field label="Kit" htmlFor="q-kit" className="mb-0">
+                      <SelectBox
+                        id="q-kit"
+                        className="h-11 w-full bg-white"
+                        value={pickKitId}
+                        onChange={(e) => setPickKitId(e.target.value)}
+                      >
+                        <option value="" disabled>
+                          Pick a kit
+                        </option>
+                        {activeKits.map((k) => (
+                          <option key={k.id} value={k.id}>
+                            {k.name} — {money(k.daily_rate)}/day
+                          </option>
+                        ))}
+                      </SelectBox>
+                    </Field>
+                    <Field label="Qty" htmlFor="q-kit-qty" className="mb-0">
+                      <Input
+                        id="q-kit-qty"
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={pickKitQty}
+                        onChange={(e) => setPickKitQty(e.target.value)}
+                        className="h-11 rounded-lg bg-white px-3 tabular-nums"
+                      />
+                    </Field>
+                    <Button
+                      type="button"
+                      className={cn(SA_BUTTON.dark, "h-11")}
+                      disabled={!pickKitId || pending}
+                      onClick={addKitLine}
+                    >
+                      <Plus className="size-4" /> Add kit
+                    </Button>
+                  </div>
+                  <p className="mt-3 text-[13px] text-zinc-500">
+                    Kit price replaces the models&apos; own rates. Open a kit
+                    line to change its price for this quote only.
+                  </p>
+                </div>
+              ) : null}
 
               <div className="px-7 pb-7">
                 <div
@@ -911,6 +1087,39 @@ export function OrderBuilderForm({
                     line.catalog_id &&
                     line.available != null &&
                     line.quantity > line.available;
+                  if (line.kit_id) {
+                    return (
+                      <KitLineRow
+                        key={idx}
+                        line={line}
+                        kit={kitMap.get(line.kit_id)}
+                        open={isOpen}
+                        datesSet={!!(startAt && endAt)}
+                        pending={pending}
+                        onToggle={() => setOpenLine(isOpen ? null : idx)}
+                        onQty={(quantity) =>
+                          void refreshLine(idx, { ...line, quantity })
+                        }
+                        onNotes={(line_notes) => {
+                          const copy = [...linesRef.current];
+                          copy[idx] = { ...line, line_notes };
+                          setLines(copy);
+                        }}
+                        onEdit={() => setKitEditIdx(idx)}
+                        onRemove={() => {
+                          const next = linesRef.current.filter((_, i) => i !== idx);
+                          setLines(
+                            next.length
+                              ? next
+                              : [{ category: "", catalog_id: "", quantity: 1, line_notes: "" }],
+                          );
+                          setOpenLine(null);
+                          const sum = next.reduce((s, l) => s + (l.rate ?? 0) * l.quantity, 0);
+                          setTotal(Math.round(sum * 100) / 100);
+                        }}
+                      />
+                    );
+                  }
                   return (
                     <div
                       key={idx}
@@ -1349,10 +1558,24 @@ export function OrderBuilderForm({
                     [
                       "Lines",
                       usedLines.length
-                        ? `${usedLines.length}${ratePending.length ? ` (${ratePending.length} rate pending)` : ""}`
+                        ? `${usedLines.length}${
+                            kitLines.length && kitLines.length < usedLines.length
+                              ? ` (${kitLines.length} ${kitLines.length === 1 ? "kit" : "kits"} · ${usedLines.length - kitLines.length} ${usedLines.length - kitLines.length === 1 ? "model" : "models"})`
+                              : kitLines.length
+                                ? ` (${kitLines.length === 1 ? "kit" : "kits"})`
+                                : ""
+                          }${ratePending.length ? ` · ${ratePending.length} rate pending` : ""}`
                         : "",
                     ],
                     ["Rate basis", "Best of daily, weekly, monthly"],
+                    ...(kitLines.length
+                      ? ([
+                          [
+                            "Kits",
+                            `${kitLines.reduce((s, l) => s + l.quantity, 0)} (${kitUnits} units)`,
+                          ],
+                        ] as [string, string][])
+                      : []),
                   ]}
                 />
                 <div className="my-5 border-t border-zinc-200" />
@@ -1382,16 +1605,23 @@ export function OrderBuilderForm({
                     {initial ? "Save changes" : "Save quote"}
                   </PendingLabel>
                 </Button>
-                {overLines.length || ratePending.length ? (
+                {overLines.length || ratePending.length || kitLines.length ? (
                   <div className="mt-4 grid gap-2">
                     {overLines.map((l, i) => (
                       <p
                         key={`o${i}`}
                         className="rounded-lg bg-red-50 px-4 py-3 text-sm text-[#b42318]"
                       >
-                        {skuOf(l)}: need {l.quantity}, only {l.available} free.
+                        {skuOf(l)}: need {l.quantity}, only {l.available}
+                        {l.kit_id ? " complete kits" : ""} free. You can still
+                        save the quote; check stock before confirming.
                       </p>
                     ))}
+                    {kitLines.length ? (
+                      <p className="rounded-lg bg-orange-50 px-4 py-3 text-sm text-[#b54708]">
+                        Kit lines use the kit price, not the models&apos; rates.
+                      </p>
+                    ) : null}
                     {ratePending.map((l, i) => (
                       <p
                         key={`r${i}`}
@@ -1407,6 +1637,36 @@ export function OrderBuilderForm({
           </div>
         </div>
       </form>
+
+      {kitEditIdx !== null && lines[kitEditIdx]?.kit_id && kitMap.get(lines[kitEditIdx].kit_id ?? "") ? (
+        <KitLineDialog
+          key={kitEditIdx}
+          open
+          onOpenChange={(open) => !open && setKitEditIdx(null)}
+          kit={kitMap.get(lines[kitEditIdx].kit_id ?? "")!}
+          clientName={selectedClient?.company_name}
+          quantity={lines[kitEditIdx].quantity}
+          available={lines[kitEditIdx].available ?? null}
+          datesLabel={
+            startAt && endAt
+              ? hireWindow(dateToStartIso(startAt), dateToEndIso(endAt))
+              : ""
+          }
+          rates={{
+            daily: lines[kitEditIdx].daily_rate ?? 0,
+            weekly: lines[kitEditIdx].weekly_rate ?? 0,
+            monthly: lines[kitEditIdx].monthly_rate ?? 0,
+          }}
+          overridden={lines[kitEditIdx].rate_override === true}
+          onApply={(change) => {
+            const idx = kitEditIdx;
+            const line = linesRef.current[idx];
+            setKitEditIdx(null);
+            if (!line) return;
+            void refreshLine(idx, { ...line, ...change });
+          }}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={leaveHref !== null}
@@ -1438,6 +1698,147 @@ const LINE_GRID =
 
 function money(n: number) {
   return `$${n.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** One kit on the quote: yellow row, expands to show what's in the kit. */
+function KitLineRow({
+  line,
+  kit,
+  open,
+  datesSet,
+  pending,
+  onToggle,
+  onQty,
+  onNotes,
+  onEdit,
+  onRemove,
+}: {
+  line: Line;
+  kit: KitOpt | undefined;
+  open: boolean;
+  datesSet: boolean;
+  pending: boolean;
+  onToggle: () => void;
+  onQty: (qty: number) => void;
+  onNotes: (notes: string) => void;
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
+  const itemsDaily = kit ? kit.items.reduce((s, i) => s + i.dailyRate * i.qty, 0) : 0;
+  const short = line.available != null && line.quantity > line.available;
+  return (
+    <div className="border-b border-zinc-200 last:border-0">
+      <div
+        className={cn(
+          LINE_GRID,
+          "grid-cols-2 items-center rounded-lg bg-[#fff7c2] px-2 py-3 md:-mx-2",
+        )}
+      >
+        <div className="col-span-2 flex min-w-0 items-center gap-3">
+          <span className="inline-flex h-7 shrink-0 items-center rounded-full bg-brand-ink px-3 text-[13px] font-semibold text-brand">
+            Kit
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold text-brand-ink">
+              {kit?.name ?? "Kit no longer available"}
+            </span>
+            <span className="block truncate text-[12.5px] text-zinc-600">
+              {kit ? `${kit.sku} · items total ${money(itemsDaily)}/day` : "Remove this line"}
+            </span>
+            {line.rate_override ? (
+              <span className="mt-0.5 inline-flex h-5 items-center rounded-full bg-orange-100 px-2 text-[11.5px] font-semibold text-[#b54708]">
+                Edited for this quote
+              </span>
+            ) : null}
+          </span>
+        </div>
+        <label className="grid min-w-0 gap-1">
+          <span className="text-xs text-zinc-500 md:sr-only">Qty</span>
+          <Input
+            type="number"
+            min={1}
+            step={1}
+            value={line.quantity}
+            disabled={pending}
+            aria-label="Number of kits"
+            className="h-10 w-full min-w-0 rounded-lg bg-white px-2 text-sm tabular-nums"
+            onChange={(e) => onQty(clampQty(e.target.value, line.quantity))}
+          />
+        </label>
+        <Cell label="Daily">{line.daily_rate ? money(line.daily_rate) : "—"}</Cell>
+        <Cell label="Weekly">{line.weekly_rate ? money(line.weekly_rate) : "—"}</Cell>
+        <Cell label="Monthly">{line.monthly_rate ? money(line.monthly_rate) : "—"}</Cell>
+        <Cell label="Free">
+          <ToneBadge
+            tone={short ? "bad" : line.available === line.quantity ? "warn" : "ok"}
+          >
+            {line.available ?? "—"} {line.available === 1 ? "kit" : "kits"}
+          </ToneBadge>
+        </Cell>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? "Hide kit details" : "Kit details"}
+          className="grid size-8 place-items-center justify-self-end rounded-lg text-zinc-600 hover:bg-white hover:text-brand-ink"
+          onClick={onToggle}
+        >
+          <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
+        </button>
+      </div>
+
+      {open ? (
+        <div className="mb-3 rounded-b-xl bg-zinc-50 px-5 pt-4 pb-5">
+          {kit ? (
+            <ul className="mb-4 ml-1 grid gap-1.5 border-l-2 border-zinc-200 pl-4 text-sm">
+              {kit.items.map((item) => (
+                <li key={item.modelId} className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 truncate text-zinc-700">
+                    <span className="text-zinc-500 tabular-nums">{item.qty * line.quantity}×</span>{" "}
+                    <span className="font-semibold text-brand-ink">{item.modelSku}</span>{" "}
+                    {item.modelName}
+                  </span>
+                  <span className="shrink-0 text-[13px] text-zinc-500">Included in kit price</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <p className="mb-3 text-sm text-zinc-600">
+            {datesSet
+              ? `${line.available ?? "—"} complete kits free for these dates`
+              : `${line.available ?? "—"} complete kits in the yard now`}
+            {line.rate != null ? ` · ${money(line.rate)} per kit for the hire` : " · pick dates to price the hire"}
+          </p>
+          <Field label="Line notes" htmlFor={`q-kit-notes-${line.kit_id}`} className="mb-3">
+            <Input
+              id={`q-kit-notes-${line.kit_id}`}
+              value={line.line_notes ?? ""}
+              placeholder="Worker / site notes for this kit"
+              className="h-10 rounded-lg bg-white px-3"
+              onChange={(e) => onNotes(e.target.value)}
+            />
+          </Field>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className={cn(SA_BUTTON.danger, "mr-auto")}
+              onClick={onRemove}
+            >
+              <Trash2 className="size-4" /> Remove kit
+            </Button>
+            {kit ? (
+              <Button type="button" variant="outline" className={SA_BUTTON.outline} onClick={onEdit}>
+                <Pencil className="size-4" /> Edit for this quote
+              </Button>
+            ) : null}
+            <Button type="button" className={SA_BUTTON.dark} onClick={onToggle}>
+              Done
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function Cell({ label, children }: { label: string; children: ReactNode }) {

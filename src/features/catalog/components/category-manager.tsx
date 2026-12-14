@@ -1,42 +1,20 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ConfirmDialog } from "@/features/super-admin/components/common/overlays";
-import { deleteCategoryAction, saveCategoryAction } from "@/features/catalog/fleet-admin-actions";
+import { deleteCategoryAction } from "@/features/catalog/fleet-admin-actions";
+import { CategoryFormDialog } from "@/features/catalog/components/fleet-modals";
 
 export type CategoryRow = { id: string; name: string; sortOrder: number; modelCount: number };
 
-/** Equipment categories (backend /equipment-categories): add, rename, reorder, delete. */
+/** Equipment categories (backend /equipment-categories): rename, reorder, delete. Adding is in the page toolbar. */
 export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
-  const router = useRouter();
   const [pending, start] = useTransition();
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<CategoryRow | null>(null);
   const [deleting, setDeleting] = useState<CategoryRow | null>(null);
-
-  function save(input: { id?: string; name: string; sortOrder: number }, done?: () => void) {
-    start(async () => {
-      const result = await saveCategoryAction(input);
-      if (!result.success) {
-        toast.error(result.error.message);
-        return;
-      }
-      toast.success(input.id ? "Category saved" : "Category added");
-      done?.();
-      router.refresh();
-    });
-  }
 
   function confirmDelete() {
     if (!deleting) return;
@@ -49,133 +27,65 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
       }
       toast.success(`Category ${row.name} deleted`);
       setDeleting(null);
-      router.refresh();
     });
   }
 
   return (
-    <div className="space-y-3">
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const form = e.currentTarget;
-          const fd = new FormData(form);
-          save(
-            { name: String(fd.get("name") ?? ""), sortOrder: Number(fd.get("sortOrder") ?? 0) || 0 },
-            () => form.reset(),
-          );
-        }}
-      >
-        <div className="grid min-w-[14rem] flex-1 gap-1">
-          <label htmlFor="new-category" className="text-sm font-medium">
-            New category
-          </label>
-          <Input id="new-category" name="name" placeholder="e.g. Hoisting" disabled={pending} />
-        </div>
-        <div className="grid w-24 gap-1">
-          <label htmlFor="new-category-order" className="text-sm font-medium">
-            Order
-          </label>
-          <Input id="new-category-order" name="sortOrder" type="number" min={0} defaultValue={0} disabled={pending} />
-        </div>
-        <Button type="submit" size="sm" disabled={pending}>
-          Add category
-        </Button>
-      </form>
-
-      <div className="overflow-x-auto rounded-xl border border-border">
-        <Table>
-          <TableHeader>
+    <>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Category</TableHead>
+            <TableHead className="w-28">Order</TableHead>
+            <TableHead className="w-28">Models</TableHead>
+            <TableHead className="w-[1%]" />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {categories.length === 0 ? (
             <TableRow>
-              <TableHead>Category</TableHead>
-              <TableHead className="w-24">Order</TableHead>
-              <TableHead className="w-24">Models</TableHead>
-              <TableHead className="w-[1%]" />
+              <TableCell colSpan={4} className="py-10 text-center text-zinc-500">
+                No categories yet. They&apos;re also created automatically when you save a model.
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {categories.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={4} className="text-center text-muted-foreground">
-                  No categories yet. They&apos;re also created automatically when you save a model.
+          ) : (
+            categories.map((c) => (
+              <TableRow key={c.id}>
+                <TableCell className="font-semibold text-brand-ink">{c.name}</TableCell>
+                <TableCell className="tabular-nums text-zinc-600">{c.sortOrder}</TableCell>
+                <TableCell>
+                  <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-zinc-100 px-2 text-[12px] font-bold text-zinc-600 tabular-nums">
+                    {c.modelCount}
+                  </span>
+                </TableCell>
+                <TableCell>
+                  <div className="flex justify-end gap-1">
+                    <RowButton onClick={() => setEditing(c)}>
+                      <Pencil aria-hidden className="size-3.5" />
+                      Rename
+                    </RowButton>
+                    <RowButton
+                      danger
+                      disabled={c.modelCount > 0}
+                      title={c.modelCount > 0 ? "Move or delete its models first" : `Delete ${c.name}`}
+                      onClick={() => setDeleting(c)}
+                    >
+                      <Trash2 aria-hidden className="size-3.5" />
+                      Delete
+                    </RowButton>
+                  </div>
                 </TableCell>
               </TableRow>
-            ) : (
-              categories.map((c) =>
-                editingId === c.id ? (
-                  <TableRow key={c.id}>
-                    <TableCell colSpan={4}>
-                      <form
-                        className="flex flex-wrap items-center gap-2"
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          const fd = new FormData(e.currentTarget);
-                          save(
-                            {
-                              id: c.id,
-                              name: String(fd.get("name") ?? ""),
-                              sortOrder: Number(fd.get("sortOrder") ?? 0) || 0,
-                            },
-                            () => setEditingId(null),
-                          );
-                        }}
-                      >
-                        <Input
-                          name="name"
-                          defaultValue={c.name}
-                          className="min-w-[12rem] flex-1"
-                          aria-label="Category name"
-                          disabled={pending}
-                        />
-                        <Input
-                          name="sortOrder"
-                          type="number"
-                          min={0}
-                          defaultValue={c.sortOrder}
-                          className="w-24"
-                          aria-label="Order"
-                          disabled={pending}
-                        />
-                        <Button type="submit" size="sm" disabled={pending}>
-                          Save
-                        </Button>
-                        <Button type="button" size="sm" variant="outline" onClick={() => setEditingId(null)}>
-                          Cancel
-                        </Button>
-                      </form>
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  <TableRow key={c.id}>
-                    <TableCell className="font-medium">{c.name}</TableCell>
-                    <TableCell>{c.sortOrder}</TableCell>
-                    <TableCell>{c.modelCount}</TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-1.5">
-                        <Button type="button" size="sm" variant="outline" onClick={() => setEditingId(c.id)}>
-                          Rename
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={c.modelCount > 0}
-                          title={c.modelCount > 0 ? "Move or delete its models first" : undefined}
-                          onClick={() => setDeleting(c)}
-                        >
-                          Delete
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ),
-              )
-            )}
-          </TableBody>
-        </Table>
-      </div>
+            ))
+          )}
+        </TableBody>
+      </Table>
 
+      <CategoryFormDialog
+        open={editing !== null}
+        onOpenChange={(open) => !open && setEditing(null)}
+        category={editing ?? undefined}
+      />
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
@@ -190,6 +100,25 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
         pending={pending}
         onConfirm={confirmDelete}
       />
-    </div>
+    </>
+  );
+}
+
+/** Small text button for table rows; `danger` is red (delete). */
+export function RowButton({
+  danger,
+  className,
+  ...props
+}: React.ComponentProps<"button"> & { danger?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={[
+        "inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+        danger ? "text-[#b42318] hover:bg-red-50" : "text-brand-ink hover:bg-zinc-100",
+        className ?? "",
+      ].join(" ")}
+      {...props}
+    />
   );
 }
