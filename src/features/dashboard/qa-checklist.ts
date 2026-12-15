@@ -38,7 +38,7 @@ export const MANUAL_QA_CHECKLIST = [
   {
     id: "5-credit-block",
     role: "sales",
-    title: "Put client On stop → try confirm another draft",
+    title: "Put customer On stop → try confirm another draft",
     expect: "Clear CREDIT_HOLD error; lift stop to proceed",
   },
   {
@@ -56,8 +56,8 @@ export const MANUAL_QA_CHECKLIST = [
   {
     id: "8-offhire",
     role: "sales",
-    title: "Request off-rent",
-    expect: "Status off_rent_pending; pickup task auto-created",
+    title: "Request off-hire",
+    expect: "Status off_rent_pending; collection task auto-created",
   },
   {
     id: "9-return",

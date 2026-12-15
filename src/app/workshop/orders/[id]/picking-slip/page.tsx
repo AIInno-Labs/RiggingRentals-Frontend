@@ -13,6 +13,7 @@ import {
   DocSignatures,
   DocTable,
   Tick,
+  rowsByKit,
 } from "@/features/workshop/components/doc-sheet";
 
 /** Picking slip: every serial to pull from the yard, line by line, with its certificate. */
@@ -28,7 +29,7 @@ async function PickingSlipPage({ params }: { params: Promise<{ id: string }> }) 
   const certOf = new Map<string, string | null>();
   perLine.flat().forEach((s) => certOf.set(s.instrumentId, s.certificateExpiresOn));
 
-  const rows = order.lines.flatMap((line) => {
+  const rows = rowsByKit(order.lines, (line) => {
     const picked = line.assets.map((a) => {
       const cert = certOf.get(a.instrumentId);
       return {
@@ -71,7 +72,7 @@ async function PickingSlipPage({ params }: { params: Promise<{ id: string }> }) 
           title={order.customerName ?? ""}
           lines={[
             slip.contactName ? `Contact: ${slip.contactName}${slip.contactPhone ? ` · ${slip.contactPhone}` : ""}` : null,
-            order.jobsite ? `Jobsite: ${order.jobsite}` : null,
+            order.jobsite ? `Site: ${order.jobsite}` : null,
             order.deliveryAddress,
           ]}
         />

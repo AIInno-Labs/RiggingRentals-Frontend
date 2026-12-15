@@ -33,7 +33,7 @@ async function CatalogPage() {
     modelCount: catalogRows.filter((m) => (m.category ?? "").toLowerCase() === c.name.toLowerCase()).length,
   }));
   return (
-    <Suspense fallback={<p className="text-sm text-muted-foreground">Loading fleet…</p>}>
+    <Suspense fallback={<p className="text-sm text-muted-foreground">Loading equipment…</p>}>
       <FleetConsole
         manageFleet={manageFleet}
         catalog={catalog}

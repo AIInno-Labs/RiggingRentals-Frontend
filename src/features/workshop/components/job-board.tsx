@@ -19,11 +19,14 @@ import {
 } from "@/features/workshop/api/workshop-api";
 import {
   AddSlotButton,
+  KitBadge,
+  LineGroups,
   PICK_STATUSES,
   SerialChip,
   fullyPicked,
   hasAction,
   lineLabel,
+  orderKitNames,
   shortDate,
   shownStatus,
 } from "@/features/workshop/components/parts";
@@ -90,6 +93,7 @@ export function JobBoard({
     (o.customerName ?? "").toLowerCase().includes(q) ||
     (o.customerPo ?? "").toLowerCase().includes(q) ||
     (o.jobsite ?? "").toLowerCase().includes(q) ||
+    o.lines.some((l) => (l.kitName ?? "").toLowerCase().includes(q)) ||
     o.lines.some(
       (l) => lineLabel(l).toLowerCase().includes(q) || l.assets.some((a) => a.serialNo.toLowerCase().includes(q)),
     );
@@ -126,7 +130,7 @@ export function JobBoard({
         onChange={(next) => setParam("tab", next === "dispatch" ? null : next)}
         tabs={[
           { value: "dispatch", label: "Dispatch", hint: "Pick, pack and send out", icon: PackageCheck, count: lists.dispatch.length },
-          { value: "on_rent", label: "On rent", hint: "Out on hire now", icon: Truck, count: lists.on_rent.length },
+          { value: "on_rent", label: "On hire", hint: "Out on hire now", icon: Truck, count: lists.on_rent.length },
           { value: "returns", label: "Returns", hint: "Coming back to the yard", icon: Undo2, count: lists.returns.length },
         ]}
       />
@@ -173,12 +177,15 @@ function JobCard({ order, can }: { order: Order; can: BoardAbilities }) {
               .join(" · ")}
           </p>
           {people ? <p className="mt-1 text-[13px] text-zinc-500">{people}</p> : null}
+          <KitBadge names={orderKitNames(order)} className="mt-2" />
         </div>
         <StatusPill status={shownStatus(order)} className="shrink-0" />
       </header>
 
-      <div className="space-y-3">
-        {order.lines.map((line) => (
+      <LineGroups
+        lines={order.lines}
+        kitStatus={picking ? undefined : order.kitReturnStatus}
+        renderLine={(line) => (
           <LineBox
             key={line.id}
             line={line}
@@ -186,8 +193,8 @@ function JobCard({ order, can }: { order: Order; can: BoardAbilities }) {
             canPick={picking && can.pick}
             onAssign={() => setPickLine(line)}
           />
-        ))}
-      </div>
+        )}
+      />
 
       <footer className="mt-4 flex flex-wrap items-center gap-2">
         {picking || order.status === "dispatched" ? (
@@ -201,7 +208,7 @@ function JobCard({ order, can }: { order: Order; can: BoardAbilities }) {
           </>
         ) : (
           <Button asChild variant="outline" className={SA_BUTTON.outline}>
-            <Link href={`${href}/return-receipt`}>Return receipt</Link>
+            <Link href={`${href}/return-receipt`}>Return docket</Link>
           </Button>
         )}
         <span className="flex-1" />
@@ -222,7 +229,7 @@ function JobCard({ order, can }: { order: Order; can: BoardAbilities }) {
             </Button>
             {can.offRent ? (
               <Button className={SA_BUTTON.dark} onClick={() => setOffRentOpen(true)}>
-                Off rent
+                Off-hire
               </Button>
             ) : null}
           </>

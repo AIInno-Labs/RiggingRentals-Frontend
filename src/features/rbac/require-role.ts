@@ -21,7 +21,7 @@ export async function requireFleetAdmin(): Promise<
   if (!canManageFleet(profile.data.role)) {
     return fail(
       "FORBIDDEN",
-      "Only an administrator can change fleet models, serials, or certificates",
+      "Only an administrator can change equipment models, serials, or certificates",
     );
   }
   return profile;
@@ -34,7 +34,7 @@ export async function requireOrgAdmin(): Promise<
   const profile = await requireProfile();
   if (!profile.success) return profile;
   if (profile.data.role !== "super_admin") {
-    return fail("FORBIDDEN", "Only the organization admin can manage users, roles and settings");
+    return fail("FORBIDDEN", "Only the organisation admin can manage users, roles and settings");
   }
   return profile;
 }

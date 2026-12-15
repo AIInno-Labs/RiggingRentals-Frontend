@@ -244,7 +244,7 @@ function PickSerialForm({
               </Eyebrow>
               {rows.pickable.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-4 text-center text-sm text-zinc-500">
-                  No serial of this model is free for the hire dates.
+                  No serial of this model is available for the hire dates.
                 </p>
               ) : (
                 <ul className="divide-y divide-zinc-200 rounded-xl border border-zinc-200">
@@ -314,7 +314,7 @@ function PickSerialForm({
             certificate doesn&apos;t cover the hire. Your name and reason are kept in the audit log.
           </>
         }
-        placeholder="e.g. Recertified yesterday, paperwork on its way"
+        placeholder="e.g. Re-certified yesterday, paperwork on its way"
         submitLabel="Override"
         onSubmit={async (reason) => {
           if (!overrideFor) return false;
@@ -335,7 +335,7 @@ function SerialLine({ serial }: { serial: AvailableSerial }) {
       {serial.certificateOverridden ? <ToneBadge tone="brand">Cert overridden</ToneBadge> : null}
       <span className="text-[13px] text-zinc-500">
         {[
-          serial.meterReading !== null ? `Meter ${plain(serial.meterReading)}` : null,
+          serial.meterReading !== null ? `Hours ${plain(serial.meterReading)}` : null,
           serial.certificateExpiresOn ? `Cert to ${shortDate(serial.certificateExpiresOn)}` : serial.requiresCertificate ? "No cert on file" : null,
           serial.yardLocation,
         ]
@@ -419,9 +419,9 @@ function AssignPeopleForm({
         onToggle={(key, on) => setUserIds((prev) => (on ? [...prev, Number(key)] : prev.filter((x) => String(x) !== key)))}
       />
       <PeopleList
-        title="Yard staff (no login)"
+        title="Operations staff (no login)"
         loading={staff === null}
-        empty="No yard staff added yet."
+        empty="No operations staff added yet."
         rows={(staff ?? []).map((s) => ({ key: s.id, name: s.name, sub: s.phone || s.email || "", taken: takenStaff.has(s.id) }))}
         selected={staffIds}
         onToggle={(key, on) => setStaffIds((prev) => (on ? [...prev, key] : prev.filter((x) => x !== key)))}
@@ -514,7 +514,7 @@ function QuickAddStaff({ onAdded }: { onAdded: (person: StaffMember) => void }) 
     try {
       const person = await createStaff({ name, phone, email: "" });
       onAdded(person);
-      toast.success(`${person.name} added to yard staff`);
+      toast.success(`${person.name} added to operations staff`);
       setName("");
       setPhone("");
       setOpen(false);
@@ -539,7 +539,7 @@ function QuickAddStaff({ onAdded }: { onAdded: (person: StaffMember) => void }) 
 
   return (
     <div className="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-      <p className="mb-2 text-[13px] font-semibold text-brand-ink">New yard staff (no login)</p>
+      <p className="mb-2 text-[13px] font-semibold text-brand-ink">New operations staff (no login)</p>
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
         <Input
           aria-label="Name"
@@ -581,7 +581,7 @@ function QuickAddStaff({ onAdded }: { onAdded: (person: StaffMember) => void }) 
         </div>
       </div>
       {error ? <p className="mt-2 text-[13px] text-[#b42318]">{error}</p> : null}
-      <p className="mt-2 text-[12px] text-zinc-500">Edit details later in Organization → Users → Yard staff.</p>
+      <p className="mt-2 text-[12px] text-zinc-500">Edit details later in Organisation → Users → Operations staff.</p>
     </div>
   );
 }
@@ -726,7 +726,7 @@ function DispatchForm({
       const value = parseNumber(meters[asset.id] ?? "");
       if (value === null) continue;
       if (Number.isNaN(value) || value < 0) {
-        setError(`Meter for ${asset.serialNo} must be a number of 0 or more.`);
+        setError(`Hours out for ${asset.serialNo} must be a number of 0 or more.`);
         return;
       }
       if (value !== asset.dispatchMeter) changed.push({ assignmentId: asset.id, meter: value });
@@ -789,7 +789,7 @@ function DispatchForm({
 
       {metered.length > 0 ? (
         <>
-          <Eyebrow className="mb-2">Meter readings as it leaves</Eyebrow>
+          <Eyebrow className="mb-2">Hours out</Eyebrow>
           <ul className="divide-y divide-zinc-200 rounded-xl border border-zinc-200">
             {metered.map(({ asset, line }) => (
               <li key={asset.id} className="flex items-center justify-between gap-3 px-3.5 py-2">
@@ -798,7 +798,7 @@ function DispatchForm({
                   <span className="block truncate text-[12px] text-zinc-500">{lineLabel(line)}</span>
                 </span>
                 <Input
-                  aria-label={`Meter for ${asset.serialNo}`}
+                  aria-label={`Hours out for ${asset.serialNo}`}
                   inputMode="decimal"
                   className="w-32"
                   value={meters[asset.id] ?? ""}
@@ -830,7 +830,7 @@ function OffRentForm({ open, onOpenChange, order }: ModalProps & { order: Order 
       setError("Pick the date and time the customer stopped the hire.");
       return;
     }
-    const ok = await run(() => setOffRent(order.id, iso), "Off rent saved");
+    const ok = await run(() => setOffRent(order.id, iso), "Off-hire saved");
     if (ok) onOpenChange(false);
   }
 
@@ -838,17 +838,17 @@ function OffRentForm({ open, onOpenChange, order }: ModalProps & { order: Order 
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={order.offRentAt ? "Change off rent" : "Off rent"}
+      title={order.offRentAt ? "Change off-hire" : "Off-hire"}
       subtitle={`${order.orderNo} · ${order.customerName ?? ""}`}
       error={error}
       pending={pending}
-      submitLabel="Save off rent"
+      submitLabel="Save off-hire"
       onSubmit={() => void submit()}
     >
       <p className="mb-4 text-[15px] text-zinc-600">
         When the customer called to stop the hire. The gear can come back later; hire stops at this time.
       </p>
-      <Field label="Off rent from" htmlFor="off-rent" required>
+      <Field label="Off-hire from (AWST)" htmlFor="off-rent" required>
         <Input id="off-rent" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
       </Field>
     </FormDialog>
@@ -910,8 +910,8 @@ function ReturnForm({
       const d = drafts[item.assignmentId] ?? EMPTY_DRAFT;
       const meter = parseNumber(d.meter);
       if (item.dispatchMeter !== null && !d.missing) {
-        if (meter === null) return setError(`Enter the return meter for ${item.serialNo}.`);
-        if (Number.isNaN(meter) || meter < 0) return setError(`Meter for ${item.serialNo} must be a number.`);
+        if (meter === null) return setError(`Enter the hours in for ${item.serialNo}.`);
+        if (Number.isNaN(meter) || meter < 0) return setError(`Hours in for ${item.serialNo} must be a number.`);
       }
       if ((d.damaged || d.cleaning || d.missing) && item.photoCount === 0) {
         return setError(`Add a photo for ${item.serialNo} (it is flagged).`);
@@ -977,7 +977,7 @@ function ReturnForm({
               <FieldRow>
                 {item.dispatchMeter !== null ? (
                   <Field
-                    label="Return meter"
+                    label="Hours in"
                     htmlFor={`m-${item.assignmentId}`}
                     required={!d.missing}
                     hint={`Went out at ${plain(item.dispatchMeter)}`}
@@ -1010,7 +1010,7 @@ function ReturnForm({
                     upload={(file) => uploadPhoto(RETURN_PHOTO, "ORDER_ASSET", item.assignmentId, file)}
                   />
                   <p className="mt-2 text-[12.5px] text-zinc-500">
-                    A work order is raised for the yard to confirm.
+                    A work order is raised for the workshop to confirm.
                   </p>
                   {canCharge ? (
                     <div className="mt-3 grid gap-x-3 sm:grid-cols-3">
@@ -1048,7 +1048,7 @@ function ChargeBox({ id, label, value, onChange }: { id: string; label: string; 
     <Field label={label} htmlFor={id}>
       <div className="relative">
         <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-zinc-500">$</span>
-        <Input id={id} inputMode="decimal" className="pl-6" value={value} onChange={(e) => onChange(e.target.value)} />
+        <Input id={id} inputMode="decimal" className="pl-7! tabular-nums" value={value} onChange={(e) => onChange(e.target.value)} />
       </div>
     </Field>
   );

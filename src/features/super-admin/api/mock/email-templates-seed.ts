@@ -46,7 +46,7 @@ export const EMAIL_TEMPLATES_SEED: EmailTemplateRecord[] = [
   email("hire_confirmed", "sales", "Hire confirmation + Conditions of Hire", "When an order is confirmed", {
     attachment: "Hire agreement PDF", adminCanTurnOff: false,
     subject: "{company_name} — Order confirmation {order_number}",
-    body: "Hi {contact_name},\n\nYour hire {order_number} is confirmed.\nJobsite: {jobsite}\nPO: {customer_po}\nHire: {hire_start} → {hire_end}\n\nConditions of Hire apply. Invoices are issued at the end of each calendar month for hire in that month.",
+    body: "Hi {contact_name},\n\nYour hire {order_number} is confirmed.\nSite: {jobsite}\nPO: {customer_po}\nHire: {hire_start} → {hire_end}\n\nConditions of Hire apply. Invoices are issued at the end of each calendar month for hire in that month.",
   }),
   email("dispatched", "logistics", "Gear on its way", "When the order is dispatched from the yard", {
     enabled: false,
@@ -61,16 +61,16 @@ export const EMAIL_TEMPLATES_SEED: EmailTemplateRecord[] = [
   email("hire_ending", "logistics", "Hire ending soon", "Before the hire end date", {
     timing: { days: 2, label: "before the hire end date" }, recipients: ["customer", "rep"],
     subject: "Your hire {order_number} ends {hire_end}",
-    body: "Hi {contact_name},\n\nYour hire {order_number} is due to end on {hire_end}.\n\nNeed it longer? Reply to extend. Otherwise let us know when the gear is ready for pickup.",
+    body: "Hi {contact_name},\n\nYour hire {order_number} is due to end on {hire_end}.\n\nNeed it longer? Reply to extend. Otherwise let us know when the gear is ready for collection.",
   }),
   email("offhire", "logistics", "Off-hire confirmed", "When off-hire is logged", {
     subject: "Off-hire confirmed: {order_number}",
-    body: "Hi {contact_name},\n\nWe've logged off-hire for {order_number} on {offhire_date}. Hire charges stop from this date.\n\nOur driver will contact you to arrange pickup.",
+    body: "Hi {contact_name},\n\nWe've logged off-hire for {order_number} on {offhire_date}. Hire charges stop from this date.\n\nOur driver will contact you to arrange collection.",
   }),
-  email("return_receipt", "logistics", "Return receipt", "When return checks are finished", {
-    attachment: "Return receipt PDF",
-    subject: "Return receipt for {order_number}",
-    body: "Hi {contact_name},\n\nYour equipment for {order_number} has been returned and checked. The return receipt is attached.\n\nAny cleaning, damage or missing-item charges will appear on your final invoice.",
+  email("return_receipt", "logistics", "Return docket", "When return checks are finished", {
+    attachment: "Return docket PDF",
+    subject: "Return docket for {order_number}",
+    body: "Hi {contact_name},\n\nYour equipment for {order_number} has been returned and checked. The return docket is attached.\n\nAny cleaning, damage or missing-item charges will appear on your final invoice.",
   }),
   email("invoice_sent", "finance", "Tax invoice", "When an invoice is approved", {
     mode: "manual", modeSelectable: true, recipients: ["accounts"], attachment: "Tax invoice PDF", adminCanTurnOff: false,
@@ -91,6 +91,6 @@ export const EMAIL_TEMPLATES_SEED: EmailTemplateRecord[] = [
     adminCanTurnOff: false, timing: { days: 14, label: "before certificate expiry" },
     recipients: ["orgAdmin"], allowedRecipients: ["orgAdmin"],
     subject: "{org_name}: {cert_count} certificates expiring soon",
-    body: "Hi,\n\n{cert_count} serials at {org_name} have test certificates expiring in the next 14 days. Gear with an expired certificate can't be dispatched.\n\nOpen Catalog → Certificates to renew them.",
+    body: "Hi,\n\n{cert_count} serials at {org_name} have test certificates expiring in the next 14 days. Gear with an expired certificate can't be dispatched.\n\nOpen Catalogue → Certificates to renew them.",
   }),
 ];

@@ -232,7 +232,7 @@ function TripDetails({
               </Link>,
             ],
             ["When", <span key="w" className={cn(overdue && "text-[#b42318]")}>{tripWhen(trip.scheduledAt)}{overdue ? " · overdue" : ""}</span>],
-            [pickup ? "Pick up from" : "Deliver to", trip.address],
+            [pickup ? "Collect from" : "Deliver to", trip.address],
             ["Instructions", trip.instructions ? <span className="whitespace-pre-line">{trip.instructions}</span> : null],
           ]}
         />
@@ -294,7 +294,7 @@ function TripDetails({
       </section>
 
       <section>
-        <Eyebrow className="mb-3">Proof of {pickup ? "pickup" : "delivery"}</Eyebrow>
+        <Eyebrow className="mb-3">Proof of {pickup ? "collection" : "delivery"}</Eyebrow>
         <ProofFiles trip={trip} onChange={canProof ? onProofChange : undefined} readOnly={!canProof} />
       </section>
     </div>

@@ -1,3 +1,4 @@
+import { formatTimeAu } from "@/lib/format-date";
 import { OPEN_TRIP_STATUSES, type Trip } from "@/features/ops/api/logistics-api";
 
 const DAY_MS = 86_400_000;
@@ -6,12 +7,12 @@ function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
-/** "Today · 9:30", "Tomorrow · 7:00", "Mon 1 Dec · 7:00"; "No time set" when blank. */
+/** "Today · 9:30 am", "Tomorrow · 7:00 am", "Mon 1 Dec · 7:00 am" (AWST); "No time set" when blank. */
 export function tripWhen(value: string | null | undefined): string {
   if (!value) return "No time set";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "No time set";
-  const time = d.toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit", hour12: false });
+  const time = formatTimeAu(d);
   const days = Math.round((startOfDay(d).getTime() - startOfDay(new Date()).getTime()) / DAY_MS);
   if (days === 0) return `Today · ${time}`;
   if (days === 1) return `Tomorrow · ${time}`;

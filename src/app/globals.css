@@ -227,3 +227,55 @@
 .yard-scroll::-webkit-scrollbar-thumb:hover {
   background: #111111;
 }
+
+/*
+ * Orders board: the sideways scroll under the columns. Same slim pill as .yard-scroll,
+ * one step darker because it sits on the grey page, not in a white card; black on hover.
+ * Chrome/Edge drop the ::-webkit-scrollbar design when scrollbar-width is set, so the standard
+ * properties only apply where the webkit ones don't exist (Firefox).
+ */
+@supports not selector(::-webkit-scrollbar) {
+  .board-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #a1a1aa #e4e4e7;
+  }
+  .lane-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #a1a1aa #e4e4e7;
+  }
+}
+.board-scroll::-webkit-scrollbar {
+  height: 8px;
+}
+.board-scroll::-webkit-scrollbar-track {
+  background: #e4e4e7;
+  border-radius: 9999px;
+}
+.board-scroll::-webkit-scrollbar-thumb {
+  background: #a1a1aa;
+  border-radius: 9999px;
+}
+.board-scroll::-webkit-scrollbar-thumb:hover,
+.board-scroll::-webkit-scrollbar-thumb:active {
+  background: #111111;
+}
+
+/*
+ * One board column's card list: the same slim pill as the board's sideways bar, standing.
+ * Only there when the column has more cards than fit; always visible then.
+ */
+.lane-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.lane-scroll::-webkit-scrollbar-track {
+  background: #e4e4e7;
+  border-radius: 9999px;
+}
+.lane-scroll::-webkit-scrollbar-thumb {
+  background: #a1a1aa;
+  border-radius: 9999px;
+}
+.lane-scroll::-webkit-scrollbar-thumb:hover,
+.lane-scroll::-webkit-scrollbar-thumb:active {
+  background: #111111;
+}

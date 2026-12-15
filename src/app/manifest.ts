@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Rigging Rentals",
     short_name: "Rigging",
-    description: "Equipment rental operations for sales, workshop, and finance",
+    description: "Equipment hire operations for sales, workshop, and finance",
     start_url: "/login",
     display: "standalone",
     background_color: "#121212",

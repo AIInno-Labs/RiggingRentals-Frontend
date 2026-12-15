@@ -5,6 +5,8 @@ import Link from "next/link";
 import { ArrowLeft, Printer } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { COMPANY } from "@/features/documents/company-profile";
+import type { OrderLine } from "@/features/workshop/api/workshop-api";
+import { groupLinesByKit } from "@/features/workshop/components/parts";
 import { cn } from "@/lib/utils";
 
 /**
@@ -125,7 +127,28 @@ export function DocBox({ label, title, lines }: { label: string; title: string; 
 
 export type DocColumn = { label: string; className?: string };
 
-export function DocTable({ columns, rows }: { columns: DocColumn[]; rows: { key: string; cells: ReactNode[]; muted?: boolean }[] }) {
+/** One table row; `section` makes it a full-width heading row (e.g. a kit's name) instead. */
+export type DocRow = { key: string; cells: ReactNode[]; muted?: boolean; section?: ReactNode };
+
+/**
+ * Table rows for the order's lines with a heading row above each kit's items
+ * ("Kit: Crane lifting kit") and "Other items" before the loose ones.
+ * Orders without kits get their rows unchanged.
+ */
+export function rowsByKit(lines: OrderLine[], toRows: (line: OrderLine) => DocRow[]): DocRow[] {
+  const groups = groupLinesByKit(lines);
+  if (!groups.some((group) => group.kitName !== null)) return lines.flatMap(toRows);
+  return groups.flatMap((group) => [
+    {
+      key: `section-${group.key}`,
+      cells: [],
+      section: group.kitName === null ? "Other items" : <>Kit: {group.kitName}</>,
+    },
+    ...group.lines.flatMap(toRows),
+  ]);
+}
+
+export function DocTable({ columns, rows }: { columns: DocColumn[]; rows: DocRow[] }) {
   return (
     <table className="w-full border-collapse text-[12px]">
       <thead>
@@ -145,7 +168,14 @@ export function DocTable({ columns, rows }: { columns: DocColumn[]; rows: { key:
             </td>
           </tr>
         ) : (
-          rows.map((row) => (
+          rows.map((row) =>
+            row.section ? (
+              <tr key={row.key} className="border-b border-zinc-300 bg-zinc-100 print:[-webkit-print-color-adjust:exact] print:[print-color-adjust:exact]">
+                <td colSpan={columns.length} className="px-2.5 py-1.5 text-[11.5px] font-semibold tracking-[0.04em] uppercase">
+                  {row.section}
+                </td>
+              </tr>
+            ) : (
             <tr key={row.key} className={cn("border-b border-zinc-200", row.muted && "text-zinc-500")}>
               {row.cells.map((cell, i) => (
                 <td key={i} className={cn("px-2.5 py-2 align-top", columns[i]?.className)}>
@@ -153,7 +183,8 @@ export function DocTable({ columns, rows }: { columns: DocColumn[]; rows: { key:
                 </td>
               ))}
             </tr>
-          ))
+            ),
+          )
         )}
       </tbody>
     </table>

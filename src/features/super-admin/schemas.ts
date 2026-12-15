@@ -40,7 +40,7 @@ export const createOrganizationSchema = organizationSchema.extend({
 /* ---------- privileges ---------- */
 
 const privilegeFields = {
-  label: text.min(1, { error: "Say what this privilege allows." }),
+  label: text.min(1, { error: "Say what this permission allows." }),
   type: z.enum(["MENU", "ACTION", "FIELD"], { error: "Pick a type." }),
   area: text.min(1, { error: "Area is required." }),
   description: text,

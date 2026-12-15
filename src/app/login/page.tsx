@@ -16,7 +16,7 @@ export default function LoginPage() {
         <div className="my-auto">
           <span className="mb-8 block h-1.5 w-14 rounded-full bg-brand" />
           <h1 className="font-display text-[44px] leading-[1.15] font-semibold tracking-tight xl:text-[52px]">
-            Every hire, from enquiry to invoice, in one yard.
+            Every hire, from enquiry to invoice, in one place.
           </h1>
           <p className="mt-6 max-w-[460px] text-base text-zinc-400">
             Quotes, serials, certificates, dispatch and month-end billing for the Rigging Rentals team.

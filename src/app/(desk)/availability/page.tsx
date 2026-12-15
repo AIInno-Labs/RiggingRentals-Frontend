@@ -93,7 +93,7 @@ async function AvailabilityPage({
     list.push({
       order_id: o.id,
       order_number: o.order_number,
-      company_name: o.client_name || "Client",
+      company_name: o.client_name || "Customer",
       status: o.status,
       quantity: r.quantity,
       start_at: o.start_at,

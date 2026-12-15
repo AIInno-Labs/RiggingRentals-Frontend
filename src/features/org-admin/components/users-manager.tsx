@@ -63,9 +63,9 @@ export function UsersManager({
   return (
     <div>
       <PageHeader
-        eyebrow="Organization"
+        eyebrow="Organisation"
         title="Users"
-        description="Staff who can sign in to your organization. Their role decides which screens they see."
+        description="Staff who can sign in to your organisation. Their role decides which screens they see."
         actions={
           <Button className={SA_BUTTON.primary} onClick={() => setMode({ kind: "add" })} disabled={roles.length === 0}>
             Add user
@@ -75,7 +75,7 @@ export function UsersManager({
       <PeopleTabs active="logins" loginCount={users.filter((u) => u.enabled).length} staffCount={staffCount} />
 
       {roles.length === 0 ? (
-        <Note className="mb-6 text-sm">Create a role first (Organization → Roles), then add users to it.</Note>
+        <Note className="mb-6 text-sm">Create a role first (Organisation → Roles), then add users to it.</Note>
       ) : null}
 
       <Panel>
