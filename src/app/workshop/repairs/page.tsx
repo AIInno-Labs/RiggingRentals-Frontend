@@ -3,7 +3,7 @@
 import { clientPage, pageRedirect } from "@/lib/data/client-page";
 import { getCurrentProfile } from "@/features/rbac/get-current-profile";
 import { SIGN_OUT_HREF } from "@/features/super-admin/constants/routes";
-import { listWorkshopWorkOrders } from "@/features/workshop/api/workshop-api";import { canAccessPath } from "@/features/rbac/route-access";
+import { getWorkOrderSummary, listWorkshopWorkOrders } from "@/features/workshop/api/workshop-api";import { canAccessPath } from "@/features/rbac/route-access";
 import { can } from "@/features/rbac/access";
 import { hasAction } from "@/features/workshop/components/parts";
 import { RepairBoard, resolveRepairTab } from "@/features/workshop/components/repair-board";
@@ -18,15 +18,17 @@ async function WorkshopRepairsPage({
   if (!profile) pageRedirect(SIGN_OUT_HREF);
   const sp = await searchParams;
   const rights = workOrderEditRights(profile.privileges);
-  const [workOrders, units] = await Promise.all([
+  const [workOrders, units, summary] = await Promise.all([
     listWorkshopWorkOrders(),
     rights.canCreate ? loadUnitOptions() : Promise.resolve([]),
+    getWorkOrderSummary(),
   ]);
 
   return (
     <RepairBoard
       workOrders={workOrders}
       units={units}
+      summary={summary}
       tab={sp.aging === "7d" ? "stuck" : resolveRepairTab(sp.tab)}
       canViewMaintenance={canAccessPath(profile.role, "/maintenance") && can(profile.privileges, "MAINTENANCE_VIEW")}
       query={sp.q ?? ""}

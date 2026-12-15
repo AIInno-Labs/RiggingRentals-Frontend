@@ -354,6 +354,16 @@ export async function listClients(): Promise<ApiClientRow[]> {
     .sort((a, b) => a.company_name.localeCompare(b.company_name));
 }
 
+/** Live search by company name, for "as you type" customer matching (e.g. the enquiry form). */
+export async function searchClients(query: string): Promise<ApiClientRow[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const result = await request<Page<BackendCustomer>>("GET", "/customers", {
+    query: { q, page: 0, size: 8 },
+  });
+  return (result.content ?? []).map(toClient);
+}
+
 export async function getClient(id: string): Promise<ApiClientRow | null> {
   try {
     return toClient(await request<BackendCustomer>("GET", `/customers/${id}`));
@@ -361,6 +371,66 @@ export async function getClient(id: string): Promise<ApiClientRow | null> {
     if (error instanceof ApiError && error.code === "NOT_FOUND") return null;
     throw error;
   }
+}
+
+export type ApiContactRow = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  position: string;
+  primary: boolean;
+};
+
+type BackendContact = {
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  position: string | null;
+  primary: boolean | null;
+};
+
+function toContact(row: BackendContact): ApiContactRow {
+  return {
+    id: row.id,
+    name: row.name,
+    email: text(row.email),
+    phone: text(row.phone),
+    position: text(row.position),
+    primary: row.primary === true,
+  };
+}
+
+/** Every contact on this customer, primary first — for a "pick a contact" field. */
+export async function listClientContacts(clientId: string): Promise<ApiContactRow[]> {
+  const rows = await request<BackendContact[]>("GET", `/customers/${clientId}/contacts`);
+  return rows.map(toContact);
+}
+
+/** Adds a contact to this customer. `primary: true` demotes whichever contact currently holds it. */
+export async function createClientContact(
+  clientId: string,
+  input: { name: string; email: string; phone: string; position: string; primary: boolean },
+): Promise<ApiContactRow> {
+  return toContact(
+    await request<BackendContact>("POST", `/customers/${clientId}/contacts`, {
+      body: {
+        name: input.name,
+        email: input.email || null,
+        phone: input.phone || null,
+        position: input.position || null,
+        primary: input.primary,
+      },
+    }),
+  );
+}
+
+/** Makes an existing contact primary, demoting whichever one held it before. */
+export async function setPrimaryClientContact(clientId: string, contactId: string): Promise<ApiContactRow> {
+  return toContact(
+    await request<BackendContact>("PUT", `/customers/${clientId}/contacts/${contactId}/primary`),
+  );
 }
 
 export async function saveClient(
@@ -413,6 +483,7 @@ export async function createInquiry(input: {
   estimate_notes: string;
   estimated_value: number;
   status: string;
+  customer_id?: string;
 }): Promise<{ id: string }> {
   const saved = await request<BackendInquiry>("POST", "/inquiries", {
     body: {
@@ -425,6 +496,7 @@ export async function createInquiry(input: {
       estimationNotes: input.estimate_notes,
       estimatedValue: input.estimated_value,
       status: input.status === "new" ? "qualified" : input.status,
+      customerId: input.customer_id || null,
     },
   });
   return { id: saved.id };

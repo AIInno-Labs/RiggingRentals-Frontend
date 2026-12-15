@@ -49,6 +49,8 @@ export type LineAsset = {
   missingCharge: number | null;
   chargeNotes: string | null;
   qcOutcome: string | null;
+  /** "assigned" | "dispatched" | "returned" - mirrors assignedAt/dispatchedAt/returnedAt as one explicit field. */
+  status?: string;
 };
 
 export type OrderLine = {
@@ -59,6 +61,14 @@ export type OrderLine = {
   qty: number | null;
   lineNotes: string | null;
   assets: LineAsset[];
+  /** "general" | "kit". */
+  type?: string;
+  /** Set when this line was expanded from a quote line's custom kit - null for a plain line. */
+  customKitId?: string | null;
+  /** The catalog kit this instance started from, when customKitId is set. */
+  kitName?: string | null;
+  /** "not_returned" | "partially_returned" | "returned" - aggregate across this line's own assets. */
+  returnStatus?: string;
 };
 
 export type Assignee = {
@@ -104,6 +114,18 @@ export type CertificateOverride = {
   overriddenAt: string;
 };
 
+/** Return progress for one distinct custom kit among an order's lines. */
+export type KitReturnStatus = {
+  customKitId: string;
+  kitName: string | null;
+  /** Sum of qty across this kit's order lines - the planned/ordered total. */
+  totalUnits: number;
+  /** Assets across this kit's order lines with a returnedAt set. */
+  returnedUnits: number;
+  /** "not_returned" | "partially_returned" | "fully_returned". */
+  status: string;
+};
+
 export type Order = {
   id: string;
   orderNo: string;
@@ -136,6 +158,8 @@ export type Order = {
   totalWeightKg: number | null;
   unpackedAssignmentIds: string[];
   certificateOverrides: CertificateOverride[];
+  /** Return progress per distinct custom kit among this order's lines. */
+  kitReturnStatus?: KitReturnStatus[];
 };
 
 export type OrderBoard = {
@@ -601,6 +625,24 @@ export async function countWorkOrders(status: string): Promise<number> {
     query: { status, page: 0, size: 1 },
   });
   return page.totalElements ?? page.content?.length ?? 0;
+}
+
+export type WorkOrderSummary = {
+  pendingConfirmation: number;
+  open: number;
+  stuck: number;
+  done: number;
+  cancelled: number;
+};
+
+/**
+ * Live counts for the workshop overview card, straight off the server's
+ * work_orders table — not derived from whatever page of work orders the
+ * client happens to have loaded. Always current as of the fetch, so re-call
+ * it (e.g. via refreshData()) after any action that moves a work order.
+ */
+export function getWorkOrderSummary(): Promise<WorkOrderSummary> {
+  return request<WorkOrderSummary>("GET", "/work-orders/summary");
 }
 
 /** GET /work-orders/{id}: one work order, fresh. */

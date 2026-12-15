@@ -32,7 +32,7 @@ import {
   Segmented,
   SelectBox,
 } from "@/features/super-admin/components/common/form-parts";
-import { KitLineDialog } from "@/features/kits/components/kit-line-dialog";
+import { KitLineDialog, type KitLineItem, type KitLineModelOpt } from "@/features/kits/components/kit-line-dialog";
 import { completeKits } from "@/features/ops/api/kits-api";
 import {
   DetailList,
@@ -90,6 +90,10 @@ type Line = {
   catalog_id: string;
   /** A kit line: quantity = how many kits, priced at the kit's rate. */
   kit_id?: string;
+  /** A kit line's own composition - undefined means "not customized yet, use the kit's template". */
+  items?: KitLineItem[];
+  /** True when any item's demand exceeds its availableUnits (set once the backend has checked). */
+  availability_warning?: boolean;
   quantity: number;
   available?: number;
   rate?: number;
@@ -454,13 +458,35 @@ export function OrderBuilderForm({
     };
   }
 
+  /** A kit line's own composition, defaulting to a clone of the catalog kit's template. */
+  function kitLineItems(line: Line, kit: KitOpt | undefined): KitLineItem[] {
+    if (line.items && line.items.length) return line.items;
+    if (!kit) return [];
+    return kit.items.map((item) => ({
+      model_id: item.modelId,
+      model_sku: item.modelSku,
+      model_name: item.modelName,
+      qty: item.qty,
+      rate_overridden: false,
+      daily_rate: item.dailyRate,
+      from_template: true,
+      available_units: undefined,
+    }));
+  }
+
   /** A kit line: the kit's price (or this quote's own), and how many whole kits are free. */
   function computeKitLine(line: Line, start: string, end: string): Line {
     const kit = line.kit_id ? kitMap.get(line.kit_id) : undefined;
     const daily = line.rate_override ? (line.daily_rate ?? kit?.daily_rate ?? 0) : (kit?.daily_rate ?? line.daily_rate ?? 0);
     const weekly = line.rate_override ? (line.weekly_rate ?? kit?.weekly_rate ?? 0) : (kit?.weekly_rate ?? line.weekly_rate ?? 0);
     const monthly = line.rate_override ? (line.monthly_rate ?? kit?.monthly_rate ?? 0) : (kit?.monthly_rate ?? line.monthly_rate ?? 0);
-    const available = kit ? completeKits(kit.items, kitFreeMap()).count : undefined;
+    const items = kitLineItems(line, kit);
+    const available = kit
+      ? completeKits(items.map((i) => ({ modelId: i.model_id, modelSku: i.model_sku, qty: i.qty })), kitFreeMap()).count
+      : undefined;
+    const availabilityWarning = items.some(
+      (i) => i.available_units != null && i.qty * line.quantity > i.available_units,
+    );
     let rate: number | undefined;
     if (start && end) {
       try {
@@ -472,7 +498,16 @@ export function OrderBuilderForm({
         rate = undefined;
       }
     }
-    return { ...line, available, daily_rate: daily, weekly_rate: weekly, monthly_rate: monthly, rate };
+    return {
+      ...line,
+      items,
+      availability_warning: availabilityWarning,
+      available,
+      daily_rate: daily,
+      weekly_rate: weekly,
+      monthly_rate: monthly,
+      rate,
+    };
   }
 
   function addKitLine() {
@@ -1644,9 +1679,17 @@ export function OrderBuilderForm({
           open
           onOpenChange={(open) => !open && setKitEditIdx(null)}
           kit={kitMap.get(lines[kitEditIdx].kit_id ?? "")!}
+          items={lines[kitEditIdx].items}
+          models={catalog.map((c): KitLineModelOpt => ({
+            id: c.id,
+            label: c.label,
+            daily_rate: c.daily_rate,
+            weekly_rate: c.weekly_rate,
+            monthly_rate: c.monthly_rate,
+          }))}
+          freeByModel={kitFreeMap()}
           clientName={selectedClient?.company_name}
           quantity={lines[kitEditIdx].quantity}
-          available={lines[kitEditIdx].available ?? null}
           datesLabel={
             startAt && endAt
               ? hireWindow(dateToStartIso(startAt), dateToEndIso(endAt))
@@ -1724,8 +1767,17 @@ function KitLineRow({
   onEdit: () => void;
   onRemove: () => void;
 }) {
-  const itemsDaily = kit ? kit.items.reduce((s, i) => s + i.dailyRate * i.qty, 0) : 0;
+  const items = line.items ?? [];
+  const itemsDaily = items.reduce((s, i) => s + (i.daily_rate ?? 0) * i.qty, 0);
   const short = line.available != null && line.quantity > line.available;
+  const customized = !!kit && (
+    items.length !== kit.items.length ||
+    items.some((row) => {
+      if (!row.from_template) return true;
+      const match = kit.items.find((i) => i.modelId === row.model_id);
+      return !match || match.qty !== row.qty || row.rate_overridden;
+    })
+  );
   return (
     <div className="border-b border-zinc-200 last:border-0">
       <div
@@ -1745,11 +1797,23 @@ function KitLineRow({
             <span className="block truncate text-[12.5px] text-zinc-600">
               {kit ? `${kit.sku} · items total ${money(itemsDaily)}/day` : "Remove this line"}
             </span>
-            {line.rate_override ? (
-              <span className="mt-0.5 inline-flex h-5 items-center rounded-full bg-orange-100 px-2 text-[11.5px] font-semibold text-[#b54708]">
-                Edited for this quote
-              </span>
-            ) : null}
+            <span className="mt-0.5 flex flex-wrap gap-1">
+              {line.rate_override ? (
+                <span className="inline-flex h-5 items-center rounded-full bg-orange-100 px-2 text-[11.5px] font-semibold text-[#b54708]">
+                  Edited for this quote
+                </span>
+              ) : null}
+              {customized ? (
+                <span className="inline-flex h-5 items-center rounded-full bg-amber-100 px-2 text-[11.5px] font-semibold text-amber-700">
+                  Customized items
+                </span>
+              ) : null}
+              {line.availability_warning ? (
+                <span className="inline-flex h-5 items-center rounded-full bg-red-50 px-2 text-[11.5px] font-semibold text-[#b42318]">
+                  Not enough free stock
+                </span>
+              ) : null}
+            </span>
           </span>
         </div>
         <label className="grid min-w-0 gap-1">
@@ -1788,18 +1852,29 @@ function KitLineRow({
 
       {open ? (
         <div className="mb-3 rounded-b-xl bg-zinc-50 px-5 pt-4 pb-5">
-          {kit ? (
+          {items.length ? (
             <ul className="mb-4 ml-1 grid gap-1.5 border-l-2 border-zinc-200 pl-4 text-sm">
-              {kit.items.map((item) => (
-                <li key={item.modelId} className="flex items-baseline justify-between gap-3">
-                  <span className="min-w-0 truncate text-zinc-700">
-                    <span className="text-zinc-500 tabular-nums">{item.qty * line.quantity}×</span>{" "}
-                    <span className="font-semibold text-brand-ink">{item.modelSku}</span>{" "}
-                    {item.modelName}
-                  </span>
-                  <span className="shrink-0 text-[13px] text-zinc-500">Included in kit price</span>
-                </li>
-              ))}
+              {items.map((item) => {
+                const itemShort = item.available_units != null && item.qty * line.quantity > item.available_units;
+                return (
+                  <li key={item.model_id} className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate text-zinc-700">
+                      <span className="text-zinc-500 tabular-nums">{item.qty * line.quantity}×</span>{" "}
+                      <span className="font-semibold text-brand-ink">{item.model_sku}</span>{" "}
+                      {item.model_name}
+                    </span>
+                    <span className="shrink-0 text-[13px] text-zinc-500">
+                      {itemShort ? (
+                        <span className="font-semibold text-[#b42318]">Only {item.available_units} free</span>
+                      ) : item.from_template ? (
+                        "Included in kit price"
+                      ) : (
+                        "Added for this quote"
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           ) : null}
           <p className="mb-3 text-sm text-zinc-600">

@@ -283,13 +283,40 @@ export type OrderCatalogRef = {
   tracks_meter: boolean;
 };
 
+/** One model on a kit line's own composition - the full current set, not just additions. */
+export type OrderItemRecordItem = {
+  id: string | null;
+  model_id: string;
+  model_sku: string;
+  model_name: string;
+  qty: number;
+  sort_order: number | null;
+  daily_rate: number;
+  weekly_rate: number;
+  monthly_rate: number;
+  rate_overridden: boolean;
+  /** True if cloned from the catalog kit's own template; false if added for this quote only. */
+  from_template: boolean;
+  /** Free units of this model for the quote's hire dates right now, or null with no dates yet. Informational. */
+  available_units: number | null;
+  line_daily_rate: number;
+  line_weekly_rate: number;
+  line_monthly_rate: number;
+};
+
 export type OrderItemRecord = {
   id: string;
   order_id: string;
+  /** "general" | "kit". */
+  type: string;
   /** Blank on a kit line. */
   catalog_id: string;
   /** A kit line (quantity = how many kits); null for a single model. */
   kit_id: string | null;
+  /** This kit line's own composition; empty for a model line. */
+  items: OrderItemRecordItem[];
+  /** True when any item's demand exceeds its availableUnits. Never blocks saving. */
+  availability_warning: boolean;
   quantity: number;
   daily_rate: number;
   weekly_rate: number;
@@ -375,6 +402,22 @@ export type QuoteDraftInput = {
   items: QuoteDraftLine[];
 };
 
+/** One model on a kit line's own composition, as sent/held by the form. */
+export type QuoteDraftLineItem = {
+  model_id: string;
+  model_sku?: string;
+  model_name?: string;
+  qty: number;
+  rate_overridden?: boolean;
+  daily_rate?: number | null;
+  weekly_rate?: number | null;
+  monthly_rate?: number | null;
+  /** True if cloned from the catalog kit's own template; false if added for this quote only. */
+  from_template?: boolean;
+  /** Free units of this model for the quote's hire dates - informational, set from the backend on load. */
+  available_units?: number | null;
+};
+
 export type QuoteDraftLine = {
   id?: string;
   /** Blank on a kit line. */
@@ -382,6 +425,12 @@ export type QuoteDraftLine = {
   catalog_id: string;
   /** A kit line: category / catalog_id are ignored, quantity = how many kits. */
   kit_id?: string;
+  /**
+   * A kit line's own full composition - omit to let the API clone the
+   * catalog kit's template; send the full set to replace it (add, remove,
+   * or re-rate any item).
+   */
+  items?: QuoteDraftLineItem[];
   quantity: number;
   line_notes: string;
   daily_rate?: number;
@@ -511,8 +560,31 @@ export async function declineQuote(id: string): Promise<{ id: string }> {
 
 type Page<T> = { content?: T[]; totalPages?: number };
 
+/** One model on a kit line's own composition - the full current set, not just additions. */
+type BackendQuoteLineItem = {
+  id: string | null;
+  modelId: string;
+  modelSku: string;
+  modelName: string;
+  qty: number;
+  sortOrder: number | null;
+  dailyRate: number;
+  weeklyRate: number;
+  monthlyRate: number;
+  rateOverridden: boolean;
+  /** True if cloned from the catalog kit's own template; false if added for this quote only. */
+  fromTemplate: boolean;
+  /** Free units of this model for the quote's hire dates right now, or null with no dates yet. Informational. */
+  availableUnits: number | null;
+  lineDailyRate: number;
+  lineWeeklyRate: number;
+  lineMonthlyRate: number;
+};
+
 type BackendQuoteLine = {
   id: string;
+  /** "general" | "kit" - explicit mirror of whether kitId is set. */
+  type?: string | null;
   /** Null on a kit line (a kit spans several categories). */
   categoryId: string | null;
   categoryName: string | null;
@@ -523,6 +595,10 @@ type BackendQuoteLine = {
   kitId?: string | null;
   kitSku?: string | null;
   kitName?: string | null;
+  /** This kit line's own composition - present only when kitId is set. */
+  items?: BackendQuoteLineItem[] | null;
+  /** True when any item's demand exceeds its availableUnits. Never blocks saving. */
+  availabilityWarning?: boolean | null;
   qty: number | null;
   dailyRate: number | null;
   weeklyRate: number | null;
@@ -678,8 +754,27 @@ function toDetail(quote: BackendQuote, client: ApiClientRow | null, facts: Map<s
     items: (quote.lines ?? []).map((line) => ({
       id: line.id,
       order_id: quote.id,
+      type: line.type ?? (line.kitId ? "kit" : "general"),
       catalog_id: line.modelId ?? "",
       kit_id: line.kitId ?? null,
+      items: (line.items ?? []).map((item) => ({
+        id: item.id,
+        model_id: item.modelId,
+        model_sku: item.modelSku,
+        model_name: item.modelName,
+        qty: item.qty,
+        sort_order: item.sortOrder,
+        daily_rate: money(item.dailyRate),
+        weekly_rate: money(item.weeklyRate),
+        monthly_rate: money(item.monthlyRate),
+        rate_overridden: item.rateOverridden === true,
+        from_template: item.fromTemplate === true,
+        available_units: item.availableUnits ?? null,
+        line_daily_rate: money(item.lineDailyRate),
+        line_weekly_rate: money(item.lineWeeklyRate),
+        line_monthly_rate: money(item.lineMonthlyRate),
+      })),
+      availability_warning: line.availabilityWarning === true,
       quantity: line.qty ?? 1,
       daily_rate: money(line.dailyRate),
       weekly_rate: money(line.weeklyRate),
@@ -755,11 +850,22 @@ async function loadLineRefs(withKits: boolean): Promise<LineRefs> {
   return { categories, models, kits };
 }
 
+type LineBodyItem = {
+  modelId: string;
+  qty: number;
+  rateOverridden?: boolean;
+  dailyRate?: number | null;
+  weeklyRate?: number | null;
+  monthlyRate?: number | null;
+};
+
 type LineBody = {
   /** Null on a kit line. */
   categoryId: string | null;
   modelId: string | null;
   kitId: string | null;
+  /** A kit line's own composition - omitted (not sent) clones the catalog kit's template. */
+  items?: LineBodyItem[];
   qty: number;
   dailyRate: number | null;
   weeklyRate: number | null;
@@ -790,6 +896,20 @@ function resolveLines(items: QuoteDraftLine[], refs: LineRefs): ResolvedLine[] {
           categoryId: null,
           modelId: null,
           kitId: item.kit_id,
+          // Omitted entirely (not just empty) clones the catalog kit's own
+          // template - only send a composition once the form actually has one.
+          ...(item.items
+            ? {
+                items: item.items.map((row) => ({
+                  modelId: row.model_id,
+                  qty: row.qty,
+                  rateOverridden: row.rate_overridden === true,
+                  dailyRate: row.rate_overridden ? (row.daily_rate ?? null) : null,
+                  weeklyRate: row.rate_overridden ? (row.weekly_rate ?? null) : null,
+                  monthlyRate: row.rate_overridden ? (row.monthly_rate ?? null) : null,
+                })),
+              }
+            : {}),
           qty: item.quantity,
           // Not changed for this quote: send nothing and the API uses the kit's own price.
           dailyRate: item.rate_override ? item.daily_rate ?? null : null,
@@ -842,6 +962,14 @@ function resolveLines(items: QuoteDraftLine[], refs: LineRefs): ResolvedLine[] {
 
 const sameNumber = (a: number | null | undefined, b: number | null | undefined) => (a ?? null) === (b ?? null);
 
+/** Order-independent signature of a kit line's composition, for change detection. */
+function itemsSignature(items: { modelId: string; qty: number; rateOverridden?: boolean | null; dailyRate?: number | null; weeklyRate?: number | null; monthlyRate?: number | null }[] | undefined | null): string {
+  return (items ?? [])
+    .map((row) => [row.modelId, row.qty, row.rateOverridden === true, row.dailyRate ?? null, row.weeklyRate ?? null, row.monthlyRate ?? null].join(":"))
+    .sort()
+    .join("|");
+}
+
 /** True when the saved line already matches what the form would send. */
 function lineUnchanged(saved: BackendQuoteLine, body: LineBody): boolean {
   return (
@@ -855,7 +983,10 @@ function lineUnchanged(saved: BackendQuoteLine, body: LineBody): boolean {
     // Rates the form leaves empty are filled from the model by the API, so only compare sent ones.
     (body.dailyRate === null || sameNumber(saved.dailyRate, body.dailyRate)) &&
     (body.weeklyRate === null || sameNumber(saved.weeklyRate, body.weeklyRate)) &&
-    (body.monthlyRate === null || sameNumber(saved.monthlyRate, body.monthlyRate))
+    (body.monthlyRate === null || sameNumber(saved.monthlyRate, body.monthlyRate)) &&
+    // No items sent at all means "don't touch the composition" (e.g. a brand
+    // new kit line not yet customized) - only compare when the form has one.
+    (body.items === undefined || itemsSignature(saved.items) === itemsSignature(body.items))
   );
 }
 

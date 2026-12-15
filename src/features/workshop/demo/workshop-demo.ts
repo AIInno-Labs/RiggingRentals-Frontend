@@ -1,15 +1,18 @@
 /**
- * DEMO DATA for the workshop screens until the backend is built.
+ * LOCAL FALLBACK STORE for the workshop screens, until the backend is built.
  *
  * The backend has no maintenance schedules, no In progress / Waiting parts
  * statuses, no create / edit for work orders and doesn't send hours, costs or
  * due dates yet. So the Maintenance, Repair bay and dashboard screens fill
  * those gaps from this store, which lives in the browser (localStorage) only:
- *   - sample work orders and schedules (seeded once, ids start with "demo-")
  *   - work orders created here (when the server can't save them yet)
  *   - changes to real work orders the server can't save yet (overrides)
+ *   - maintenance schedules (entirely local - there is no backend table yet)
  *
- * Turn it off with WORKSHOP_DEMO = false once the backend endpoints exist.
+ * Starts empty - no sample/placeholder rows. Everything here is either a
+ * real action a user took that the backend couldn't persist, or a schedule
+ * someone actually set up. Turn it off with WORKSHOP_DEMO = false once the
+ * backend endpoints exist.
  */
 import type { WorkOrder, WorkOrderInput } from "@/features/workshop/api/workshop-api";
 
@@ -56,7 +59,9 @@ type DemoState = {
   schedules: MaintenanceSchedule[];
 };
 
-const KEY = "rr.workshop-demo.v1";
+// v2: the v1 key held seeded sample rows (fake units like RRP-0187); bumping
+// the key makes anyone with that old state start fresh from an empty store.
+const KEY = "rr.workshop-demo.v2";
 const ACTIVE = ["pending_confirmation", "open", "in_progress", "waiting_parts"];
 let memory: DemoState | null = null;
 
@@ -111,13 +116,6 @@ export function intervalText(every: number, unit: ScheduleUnit): string {
   return every === 1 ? `every ${single}` : `every ${every} ${unit}`;
 }
 
-function isoDaysAgo(days: number, hour = 9): string {
-  const d = today();
-  d.setDate(d.getDate() - days);
-  d.setHours(hour, 15, 0, 0);
-  return d.toISOString();
-}
-
 /* ---------- store ---------- */
 
 function read(): DemoState {
@@ -151,160 +149,10 @@ export function resetDemo() {
   write(seed());
 }
 
-/* ---------- sample data ---------- */
-
-const UNITS: Record<string, UnitInfo> = {
-  sb187: { serialNo: "RRP-0187", sku: "SB-10T", modelName: "Spreader beam 10t" },
-  lh152: { serialNo: "RRP-0152", sku: "LH-3T", modelName: "Lever hoist 3t" },
-  sb211: { serialNo: "RRP-0211", sku: "SB-10T", modelName: "Spreader beam 10t" },
-  sl233: { serialNo: "RRP-0233", sku: "SL-5T", modelName: "Round sling 5t" },
-  lc240: { serialNo: "RRP-0240", sku: "LC-25T", modelName: "Load cell 25t" },
-  cb104: { serialNo: "RRP-0104", sku: "CB-2T", modelName: "Chain block 2t" },
-  gc118: { serialNo: "RRP-0118", sku: "GC-2T", modelName: "Girder clamp 2t" },
-  ah301: { serialNo: "RRP-0301", sku: "AH-1T", modelName: "Air hoist 1t" },
-  bs162: { serialNo: "RRP-0162", sku: "BS-8.5T", modelName: "Bow shackle set 8.5t" },
-  sk275: { serialNo: "RRP-0275", sku: "SK-LOAD", modelName: "Load skates" },
-};
-
-function unitId(info: UnitInfo) {
-  return `demo-unit-${info.serialNo}`;
-}
-
-function seedWorkOrder(
-  n: number,
-  unit: UnitInfo,
-  fields: Pick<WorkOrder, "type" | "status" | "title"> & Partial<WorkOrder> & { ageDays: number },
-): WorkOrder {
-  const { ageDays, ...rest } = fields;
-  const closed = rest.status === "done" || rest.status === "cancelled";
-  return {
-    id: `demo-wo-${n}`,
-    woNo: `WO-D${pad(n)}`,
-    description: null,
-    instrumentId: unitId(unit),
-    serialNo: unit.serialNo,
-    sku: unit.sku,
-    modelName: unit.modelName,
-    instrumentStatus: closed ? "available" : "maintenance",
-    orderId: null,
-    orderNo: null,
-    assignmentId: null,
-    createdAt: isoDaysAgo(ageDays),
-    createdByName: "Sample data",
-    startedAt: rest.status === "pending_confirmation" ? null : isoDaysAgo(Math.max(0, ageDays - 1), 11),
-    completedAt: null,
-    dueDate: null,
-    estHours: null,
-    partsCost: null,
-    labourCost: null,
-    scheduleId: null,
-    ...rest,
-  };
-}
-
-function seedSchedule(
-  id: string,
-  unit: UnitInfo,
-  fields: Pick<MaintenanceSchedule, "type" | "title" | "every" | "unit" | "nextDueOn"> & Partial<MaintenanceSchedule>,
-): MaintenanceSchedule {
-  return {
-    id: `demo-sch-${id}`,
-    instrumentId: unitId(unit),
-    ...unit,
-    lastDoneOn: null,
-    estHours: null,
-    autoCreate: false,
-    leadDays: 7,
-    active: true,
-    notes: null,
-    openWorkOrderId: null,
-    ...fields,
-  };
-}
+/* ---------- empty starting state ---------- */
 
 function seed(): DemoState {
-  const t = ymd(today());
-  const created: WorkOrder[] = [
-    seedWorkOrder(1, UNITS.sb187, {
-      type: "preventive", status: "open", title: "6-monthly service", ageDays: 3,
-      dueDate: addDays(t, 2), estHours: 2, partsCost: 0, labourCost: 180, scheduleId: "demo-sch-1",
-      createdByName: "Auto · schedule",
-    }),
-    seedWorkOrder(2, UNITS.lh152, {
-      type: "repair", status: "waiting_parts", title: "Replace hook latch", ageDays: 9,
-      description: "Latch spring failed on return.", dueDate: addDays(t, -1), estHours: 2, partsCost: 46, labourCost: 180,
-    }),
-    seedWorkOrder(3, UNITS.sb211, {
-      type: "inspection", status: "in_progress", title: "LOLER inspection", ageDays: 2,
-      dueDate: addDays(t, 3), estHours: 1, partsCost: 0, labourCost: 90, scheduleId: "demo-sch-2",
-    }),
-    seedWorkOrder(4, UNITS.sl233, {
-      type: "turnaround", status: "in_progress", title: "Clean & tag after return", ageDays: 1,
-      dueDate: t, estHours: 0.5, partsCost: 0, labourCost: 45,
-    }),
-    seedWorkOrder(5, UNITS.lc240, {
-      type: "inspection", status: "open", title: "Calibration check", ageDays: 12,
-      dueDate: addDays(t, -4), estHours: 1.5, partsCost: 120, labourCost: 135, scheduleId: "demo-sch-5",
-    }),
-    seedWorkOrder(6, UNITS.cb104, {
-      type: "repair", status: "pending_confirmation", title: "Load test after repair", ageDays: 0,
-      description: "Needs proof load before cert renewal.", dueDate: addDays(t, 5), estHours: 3, labourCost: 270,
-    }),
-    seedWorkOrder(7, UNITS.sl233, {
-      type: "repair", status: "done", title: "Re-sleeve sling eye", ageDays: 6,
-      description: "Cut sleeve found at return inspection.", estHours: 1.5, partsCost: 22, labourCost: 135,
-      completedAt: isoDaysAgo(Math.min(3, today().getDate() - 1), 15), instrumentStatus: "available",
-    }),
-  ];
-  const schedules: MaintenanceSchedule[] = [
-    seedSchedule("1", UNITS.sb187, {
-      type: "preventive", title: "6-monthly service", every: 6, unit: "months",
-      nextDueOn: addDays(t, 2), estHours: 2, autoCreate: true, leadDays: 7, openWorkOrderId: "demo-wo-1",
-    }),
-    seedSchedule("2", UNITS.sb211, {
-      type: "inspection", title: "LOLER inspection", every: 6, unit: "months",
-      nextDueOn: addDays(t, 3), estHours: 1, autoCreate: true, leadDays: 7, openWorkOrderId: "demo-wo-3",
-    }),
-    seedSchedule("3", UNITS.cb104, {
-      type: "inspection", title: "Annual proof load test", every: 12, unit: "months",
-      nextDueOn: addDays(t, 12), estHours: 3,
-    }),
-    seedSchedule("4", UNITS.lh152, {
-      type: "preventive", title: "Lubricate and check", every: 3, unit: "months",
-      nextDueOn: addDays(t, 5), estHours: 0.5, autoCreate: true, leadDays: 3,
-    }),
-    seedSchedule("5", UNITS.lc240, {
-      type: "inspection", title: "Calibration check", every: 12, unit: "months",
-      nextDueOn: addDays(t, -4), estHours: 1.5, openWorkOrderId: "demo-wo-5",
-    }),
-    seedSchedule("6", UNITS.ah301, {
-      type: "cleaning", title: "Clean and inspect", every: 1, unit: "months",
-      nextDueOn: addDays(t, 20), estHours: 1, autoCreate: true, leadDays: 2,
-    }),
-    seedSchedule("7", UNITS.gc118, {
-      type: "preventive", title: "6-monthly service", every: 6, unit: "months",
-      nextDueOn: addDays(t, -2), estHours: 1,
-    }),
-    seedSchedule("8", UNITS.bs162, {
-      type: "inspection", title: "Monthly visual inspection", every: 1, unit: "months",
-      nextDueOn: addDays(t, 4), estHours: 0.5, autoCreate: true, leadDays: 7,
-    }),
-    seedSchedule("9", UNITS.sk275, {
-      type: "preventive", title: "Wheel bearing service", every: 12, unit: "weeks",
-      nextDueOn: addDays(t, 40), estHours: 2,
-    }),
-  ];
-  // Last done = one interval before the next due date.
-  for (const s of schedules) s.lastDoneOn = backOneInterval(s.nextDueOn, s.every, s.unit);
-  return { v: 1, seq: created.length, created, overrides: {}, schedules };
-}
-
-function backOneInterval(next: string, every: number, unit: ScheduleUnit): string {
-  if (unit === "days") return addDays(next, -every);
-  if (unit === "weeks") return addDays(next, -every * 7);
-  const d = parseDay(next);
-  d.setMonth(d.getMonth() - every);
-  return ymd(d);
+  return { v: 1, seq: 0, created: [], overrides: {}, schedules: [] };
 }
 
 /* ---------- automatic work orders ---------- */

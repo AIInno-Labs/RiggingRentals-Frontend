@@ -118,6 +118,23 @@ async function NewOrderPage({
           ...(item.kit_id ? { kit_id: item.kit_id } : {}),
           category: item.kit_id ? "" : (item.category ?? ""),
           catalog_id: item.catalog_id ?? "",
+          ...(item.kit_id
+            ? {
+                items: item.items.map((row) => ({
+                  model_id: row.model_id,
+                  model_sku: row.model_sku,
+                  model_name: row.model_name,
+                  qty: row.qty,
+                  rate_overridden: row.rate_overridden,
+                  daily_rate: row.daily_rate,
+                  weekly_rate: row.weekly_rate,
+                  monthly_rate: row.monthly_rate,
+                  from_template: row.from_template,
+                  available_units: row.available_units,
+                })),
+                availability_warning: item.availability_warning,
+              }
+            : {}),
           quantity: item.quantity,
           daily_rate: asNumber(item.daily_rate),
           weekly_rate: asNumber(item.weekly_rate),

@@ -19,14 +19,22 @@ import {
  */
 
 function assetStage(asset: LineAsset): { label: string; tone: Tone } {
-  if (asset.returnedAt) {
+  const returned = asset.status ? asset.status === "returned" : !!asset.returnedAt;
+  if (returned) {
     if (asset.missingFlag) return { label: "Missing", tone: "bad" };
     if (asset.damageFlag) return { label: "Returned damaged", tone: "bad" };
     if (asset.cleaningFlag) return { label: "Returned dirty", tone: "warn" };
     return { label: "Returned", tone: "ok" };
   }
-  if (asset.dispatchedAt) return { label: "On hire", tone: "brand" };
+  const dispatched = asset.status ? asset.status === "dispatched" : !!asset.dispatchedAt;
+  if (dispatched) return { label: "On hire", tone: "brand" };
   return { label: "Picked", tone: "neutral" };
+}
+
+function returnStatusBadge(status: string): { label: string; tone: Tone } {
+  if (status === "returned") return { label: "Returned", tone: "ok" };
+  if (status === "partially_returned") return { label: "Partially returned", tone: "warn" };
+  return { label: "Not returned", tone: "neutral" };
 }
 
 function charges(asset: LineAsset): number {
@@ -53,6 +61,7 @@ export function AssignedSerialsPanel({ order }: { order: Order }) {
                 <TableHead>Serial</TableHead>
                 <TableHead>Item</TableHead>
                 <TableHead>Where</TableHead>
+                <TableHead>Kit return</TableHead>
                 <TableHead>Out meter</TableHead>
                 <TableHead>In meter</TableHead>
                 <TableHead className="text-right">Charges</TableHead>
@@ -70,6 +79,15 @@ export function AssignedSerialsPanel({ order }: { order: Order }) {
                       <ToneBadge tone={stage.tone} className="mr-0">
                         {stage.label}
                       </ToneBadge>
+                    </TableCell>
+                    <TableCell>
+                      {line.returnStatus ? (
+                        <ToneBadge tone={returnStatusBadge(line.returnStatus).tone} className="mr-0">
+                          {returnStatusBadge(line.returnStatus).label}
+                        </ToneBadge>
+                      ) : (
+                        "—"
+                      )}
                     </TableCell>
                     <TableCell className="tabular-nums">{plain(asset.dispatchMeter)}</TableCell>
                     <TableCell className="tabular-nums">{plain(asset.returnMeter)}</TableCell>
@@ -123,6 +141,29 @@ export function WorkshopProgressPanel({ order }: { order: Order }) {
           ]}
         />
       </div>
+      {order.kitReturnStatus && order.kitReturnStatus.length > 0 ? (
+        <div className="border-t border-zinc-100 px-7 pt-5 pb-7">
+          <p className="mb-3 text-[13px] font-medium text-zinc-500">Kit returns</p>
+          <div className="flex flex-col gap-2">
+            {order.kitReturnStatus.map((kit) => {
+              const badge = returnStatusBadge(kit.status);
+              return (
+                <div key={kit.customKitId} className="flex items-center justify-between gap-3">
+                  <span className="text-[14px] text-brand-ink">{kit.kitName ?? "Kit"}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[13px] text-zinc-500 tabular-nums">
+                      {kit.returnedUnits} of {kit.totalUnits} returned
+                    </span>
+                    <ToneBadge tone={badge.tone} className="mr-0">
+                      {badge.label}
+                    </ToneBadge>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
     </Panel>
   );
 }

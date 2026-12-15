@@ -11,7 +11,7 @@ import { EmptyState, Eyebrow, PageHeader, Panel, SA_BUTTON } from "@/features/su
 import { Field } from "@/features/super-admin/components/common/form-parts";
 import { ToggleTabs } from "@/features/super-admin/components/common/toggle-tabs";
 import { UrlSearchInput, useUrlParams } from "@/features/super-admin/components/common/url-filters";
-import { createWorkOrder, type WorkOrder } from "@/features/workshop/api/workshop-api";
+import { createWorkOrder, type WorkOrder, type WorkOrderSummary } from "@/features/workshop/api/workshop-api";
 import { refreshData } from "@/lib/data/refresh";
 import { errorMessage, shortDate } from "./parts";
 import {
@@ -49,12 +49,23 @@ const EMPTY: Record<RepairTab, string> = {
   cancelled: "No cancelled work orders.",
 };
 
+/** Status keys with a real server-side count (see WorkOrderSummaryDTO — in_progress/waiting_parts have no backing stage yet). */
+const SUMMARY_KEY: Partial<Record<RepairTab, keyof WorkOrderSummary>> = {
+  open: "open",
+  pending_confirmation: "pendingConfirmation",
+  stuck: "stuck",
+  done: "done",
+  cancelled: "cancelled",
+};
+
 export function RepairBoard({
-  workOrders, units, tab, query, canConfirm, canComplete, canCreate, canUpdate, canViewMaintenance,
+  workOrders, units, summary, tab, query, canConfirm, canComplete, canCreate, canUpdate, canViewMaintenance,
 }: {
   workOrders: WorkOrder[];
   /** Serials for "Log a repair". */
   units: UnitOption[];
+  /** Live, server-computed counts for the overview card — not derived from `workOrders` below. */
+  summary: WorkOrderSummary;
   tab: RepairTab;
   query: string;
   canConfirm: boolean;
@@ -74,6 +85,19 @@ export function RepairBoard({
   const options = (Object.keys(tabs) as RepairTab[]).map((value) => ({
     value, label: tabs[value], count: matching.filter((wo) => inTab(wo, value)).length,
   }));
+  // The overview card shows workshop-wide totals (not search-filtered), backed by the
+  // live server summary where a real stage exists (in_progress/waiting_parts don't — see
+  // WorkOrderSummaryDTO — so those two keep falling back to the loaded list).
+  const overviewOptions = query.trim()
+    ? options
+    : (Object.keys(tabs) as RepairTab[]).map((value) => {
+        const key = SUMMARY_KEY[value];
+        return {
+          value,
+          label: tabs[value],
+          count: key ? summary[key] : workOrders.filter((wo) => inTab(wo, value)).length,
+        };
+      });
   const byType = new Map<string, number>();
   for (const wo of queue) byType.set(wo.type, (byType.get(wo.type) ?? 0) + 1);
   const permissions = { canConfirm, canComplete };
@@ -137,7 +161,7 @@ export function RepairBoard({
               <h3 className="font-display text-[22px] leading-tight font-semibold">Workshop overview</h3>
               <p className="mt-1 text-[13px] text-zinc-500">{query.trim() ? "Active work matching your search" : "Active work across the workshop"}</p>
               <div className="mt-3 space-y-1">
-                {options.slice(0, 5).map(({ value, label, count }) => (
+                {overviewOptions.slice(0, 5).map(({ value, label, count }) => (
                   <button key={value} onClick={() => setTab(value)} aria-pressed={tab === value}
                     className={cn("flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-zinc-100",
                       tab === value ? "bg-[#fff7c2] font-semibold" : "bg-zinc-50")}>
