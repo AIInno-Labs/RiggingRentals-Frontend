@@ -320,7 +320,7 @@ function useLeadForm({
   const [contacts, setContacts] = useState<ApiContactRow[]>([]);
   const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
   const [addingContact, setAddingContact] = useState(false);
-  const [newContact, setNewContact] = useState({ name: "", email: "", phone: "", position: "", primary: false });
+  const [newContact, setNewContact] = useState({ name: "", email: "", phone: "", mobile: "", position: "", primary: false });
   const contactLoadSeq = useRef(0);
 
   function applyContact(contact: ApiContactRow) {
@@ -356,7 +356,7 @@ function useLeadForm({
   }, [matched]);
 
   function startAddContact() {
-    setNewContact({ name: "", email: "", phone: "", position: "", primary: contacts.length === 0 });
+    setNewContact({ name: "", email: "", phone: "", mobile: "", position: "", primary: contacts.length === 0 });
     setAddingContact(true);
   }
 
@@ -370,6 +370,7 @@ function useLeadForm({
       name: newContact.name,
       email: newContact.email,
       phone: newContact.phone,
+      mobile: newContact.mobile,
       position: newContact.position,
       primary: newContact.primary,
     });
@@ -777,7 +778,7 @@ function LeadFormBody({
               min={0}
               step="0.01"
               placeholder="0"
-              className={cn(INPUT, "pl-7")}
+              className={cn(INPUT, "pl-7!")}
               value={form.estimated_value}
               onChange={(e) => {
                 const raw = e.target.value;
@@ -836,6 +837,15 @@ function LeadFormBody({
                 className={INPUT}
                 value={newContact.phone}
                 onChange={(e) => setNewContact((prev) => ({ ...prev, phone: e.target.value }))}
+              />
+            </Field>
+            <Field label="Mobile" htmlFor="new-contact-mobile">
+              <Input
+                id="new-contact-mobile"
+                type="tel"
+                className={INPUT}
+                value={newContact.mobile}
+                onChange={(e) => setNewContact((prev) => ({ ...prev, mobile: e.target.value }))}
               />
             </Field>
           </div>

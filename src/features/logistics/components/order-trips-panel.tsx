@@ -35,7 +35,7 @@ export function OrderTripsPanel({ order, trips, can }: { order: Order; trips: Tr
   return (
     <Panel>
       <PanelHeader
-        title="Delivery & pickup"
+        title="Delivery & collection"
         subtitle="Trips to and from site"
         actions={
           can.create && TRIP_OK.includes(order.status) ? (
@@ -52,7 +52,7 @@ export function OrderTripsPanel({ order, trips, can }: { order: Order; trips: Tr
         ))}
         {!hasDelivery && order.deliveryRequired ? <Missing label="Delivery" detail="Not booked yet" /> : null}
         {!hasPickup && order.pickupRequired ? (
-          <Missing label="Pickup" detail="Booked automatically when the order goes off rent" />
+          <Missing label="Collection" detail="Booked automatically when the order goes off-hire" />
         ) : null}
         {trips.length === 0 && !order.deliveryRequired && !order.pickupRequired ? (
           <p className="text-sm text-zinc-500">No trips. The customer collects and returns the gear.</p>

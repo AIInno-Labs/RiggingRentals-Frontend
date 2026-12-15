@@ -102,6 +102,7 @@ async function NewOrderPage({
         orderId: opened.order.id,
         orderNumber: opened.order.order_number,
         clientId: opened.order.client_id ?? "",
+        contactId: opened.order.contact_id,
         startAt: toDateInputValue(opened.order.start_at),
         endAt: toDateInputValue(opened.order.end_at),
         damageWaiver: opened.order.damage_waiver,
@@ -172,6 +173,7 @@ async function NewOrderPage({
         };
         return {
           id: row.id,
+          sku: row.sku,
           label: `${row.sku} — ${row.name}`,
           category: row.category ?? "",
           daily_rate: asNumber(row.daily_rate),

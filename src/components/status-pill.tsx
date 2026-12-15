@@ -47,9 +47,10 @@ const TONE: Record<string, string> = {
 /** Words that differ from the status code. */
 const STATUS_LABEL: Record<string, string> = {
   pending_confirmation: "waiting for confirmation",
+  off_rent_pending: "off-hire pending",
 };
 
-/** The words a status shows as (lower case), e.g. off_rent_pending → "off rent pending". */
+/** The words a status shows as (lower case), e.g. pending_confirmation → "waiting for confirmation". */
 export function statusLabel(status: string): string {
   const key = status.toLowerCase();
   return STATUS_LABEL[key] ?? key.replaceAll("_", " ");

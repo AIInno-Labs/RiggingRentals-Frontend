@@ -7,6 +7,7 @@ import { asNumber, catalogLabel } from "@/lib/values";
 import { listAssets } from "@/features/ops/api/rental-api";
 import { getOrderDetail } from "@/features/ops/api/orders-api";
 import { listKitsForQuotes } from "@/features/ops/api/kits-api";
+import { KitPriceChange } from "@/features/kits/components/kit-price-change";
 import { listTripsForOrder, type Trip } from "@/features/ops/api/logistics-api";
 import { OrderTripsPanel } from "@/features/logistics/components/order-trips-panel";
 import { tripAbilities } from "@/features/logistics/components/trip-panel";
@@ -28,7 +29,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatDateTimeAu } from "@/lib/format-date";
+import { APP_TIME_ZONE_LABEL, formatDateTimeAu, toPerthInput } from "@/lib/format-date";
+import { loadOpenWorkOrders, toUnitFacts, UnitWarningNotes, unitWarnings } from "@/features/orders/components/unit-warnings";
 import type { OrderStatus } from "@/features/domain/types";
 import { hireWindow, OrderStatusPill } from "@/features/orders/components/order-pipeline-table";
 import { DetailList, Note, PageHeader, Panel, PanelHeader, SA_BUTTON, TableFrame } from "@/features/super-admin/components/common/layout-parts";
@@ -61,6 +63,16 @@ async function OrderDetailPage({
   const kits = items.some((i) => !!i.kit_id) ? await listKitsForQuotes() : [];
   const kitById = new Map(kits.map((kit) => [kit.id, kit]));
 
+  // Kit lines priced differently from the kit's standard price: per-day totals for the margin note.
+  const kitPricing = { standard: 0, quoted: 0, count: 0 };
+  for (const item of items) {
+    const kit = item.kit_id && item.rate_override ? kitById.get(item.kit_id) : undefined;
+    if (!kit) continue;
+    kitPricing.standard += asNumber(kit.daily_rate) * item.quantity;
+    kitPricing.quoted += asNumber(item.daily_rate) * item.quantity;
+    kitPricing.count += 1;
+  }
+
   // What the hire needs per model: kit lines count as the models inside them.
   const needs = new Map<string, { catalogId: string; label: string; qty: number }>();
   const addNeed = (key: string, catalogId: string, label: string, qty: number) => {
@@ -69,7 +81,12 @@ async function OrderDetailPage({
   };
   for (const item of items) {
     const kit = item.kit_id ? kitById.get(item.kit_id) : undefined;
-    if (kit) {
+    if (item.kit_id && item.items?.length) {
+      // The kit as quoted (it may have been edited for this quote).
+      for (const part of item.items) {
+        addNeed(part.model_id, part.model_id, `${part.model_sku} ${part.model_name}`.trim(), part.qty * item.quantity);
+      }
+    } else if (kit) {
       for (const part of kit.items) {
         addNeed(part.modelId, part.modelId, `${part.modelSku} ${part.modelName}`.trim(), part.qty * item.quantity);
       }
@@ -80,12 +97,14 @@ async function OrderDetailPage({
   const catalogIds = new Set([...needs.values()].map((need) => need.catalogId).filter(Boolean));
   // Workshop order and files are extras: if one fails (e.g. no permission) the page still shows.
   const noFiles = (): DocumentRow[] => [];
-  const [trips, assets, workshop, quoteFiles, orderFiles] = await Promise.all([
+  const [trips, assets, workshop, quoteFiles, orderFiles, openWorkOrders] = await Promise.all([
     workshopOrderId ? listTripsForOrder(workshopOrderId).catch((): Trip[] => []) : Promise.resolve([]),
     listAssets().then((rows) => rows.filter((a) => catalogIds.has(a.catalog_id))),
     workshopOrderId ? getOrder(workshopOrderId).catch((): Order | null => null) : Promise.resolve(null),
     listDocuments("QUOTE", id).catch(noFiles),
     workshopOrderId ? listDocuments("ORDER", workshopOrderId).catch(noFiles) : Promise.resolve([]),
+    // Only for the warnings below: without work-order access the page shows none.
+    catalogIds.size ? loadOpenWorkOrders() : Promise.resolve([]),
   ]);
   const files = [...orderFiles, ...quoteFiles];
 
@@ -151,6 +170,18 @@ async function OrderDetailPage({
     };
   });
 
+  // Until the gear goes out: units of these models still in a work order, and
+  // certificates that run out before the hire ends (or already have).
+  const unitWarningList = ["draft", "confirmed", "pre_pick"].includes(o.status)
+    ? unitWarnings(
+        [...needs.values()]
+          .filter((need) => !!need.catalogId)
+          .map((need) => ({ modelId: need.catalogId, label: need.label })),
+        toUnitFacts(assets, openWorkOrders),
+        toPerthInput(new Date(o.end_at)).slice(0, 10),
+      )
+    : [];
+
   const anyReturned = !!workshop?.lines.some((line) => line.assets.some((a) => !!a.returnedAt));
   const showReturnReceipt =
     anyReturned ||
@@ -170,7 +201,13 @@ async function OrderDetailPage({
         badge={
           isDraft ? undefined : <OrderStatusPill status={o.status as OrderStatus} fullyPicked={order.fully_picked} />
         }
-        description={[client?.company_name, o.jobsite_name, hireWindow(o.start_at, o.end_at)]
+        description={[
+          // Once converted the title is the order number, so say which quote it came from.
+          !isDraft && order.quote_number && order.quote_number !== o.order_number ? `From quote ${order.quote_number}` : "",
+          client?.company_name,
+          o.jobsite_name,
+          hireWindow(o.start_at, o.end_at),
+        ]
           .filter((part) => part && part !== "—")
           .join(" · ")}
         actions={
@@ -274,6 +311,13 @@ async function OrderDetailPage({
                                 Edited for this quote
                               </span>
                             ) : null}
+                            {kit && item.rate_override ? (
+                              <KitPriceChange
+                                className="mt-1"
+                                standard={{ daily: kit.daily_rate, weekly: kit.weekly_rate, monthly: kit.monthly_rate }}
+                                quoted={{ daily: row.daily_rate, weekly: row.weekly_rate, monthly: row.monthly_rate }}
+                              />
+                            ) : null}
                             {kit && kit.items.length > 0 ? (
                               <ul className="mt-1.5 grid gap-0.5 text-[13px] text-zinc-600">
                                 {kit.items.map((part) => (
@@ -297,6 +341,24 @@ async function OrderDetailPage({
                 </TableBody>
               </Table>
             </TableFrame>
+            {kitPricing.count > 0 && Math.abs(kitPricing.quoted - kitPricing.standard) >= 0.005 ? (
+              <p className="-mt-2 px-7 pb-6 text-[13.5px] text-zinc-600">
+                <span className="font-semibold text-brand-ink">Kit pricing on this quote:</span> standard{" "}
+                <span className="tabular-nums">{aud(kitPricing.standard)}</span>/day, quoted{" "}
+                <span className="font-semibold text-brand-ink tabular-nums">{aud(kitPricing.quoted)}</span>/day (
+                <span
+                  className={cn(
+                    "font-semibold tabular-nums",
+                    kitPricing.quoted < kitPricing.standard ? "text-[#b54708]" : "text-emerald-700",
+                  )}
+                >
+                  {kitPricing.quoted < kitPricing.standard ? "−" : "+"}
+                  {aud(Math.abs(kitPricing.quoted - kitPricing.standard))}/day
+                </span>
+                ) across {kitPricing.count} edited kit {kitPricing.count === 1 ? "line" : "lines"}.
+              </p>
+            ) : null}
+            <UnitWarningNotes className="-mt-2 px-7 pb-6" warnings={unitWarningList} showModel />
           </Panel>
 
           {certRows.length > 0 ? (
@@ -309,7 +371,7 @@ async function OrderDetailPage({
                     href={`/availability?from=${hireStartDay}&to=${o.end_at.slice(0, 10)}`}
                     className="text-[15px] font-semibold text-brand-ink hover:underline"
                   >
-                    See yard
+                    Check availability
                   </Link>
                 }
               />
@@ -326,12 +388,12 @@ async function OrderDetailPage({
                     >
                       <span className="font-semibold text-brand-ink">{row.label}</span>
                       <span className={cn("text-[15px]", ok ? "text-emerald-700" : "text-[#b42318]")}>
-                        {row.valid} of {row.physical} serials cert-OK (need {row.qty})
+                        {row.valid} of {row.physical} serials in date (need {row.qty})
                       </span>
                     </div>
                   );
                 })}
-                <p className="text-[13px] text-zinc-500">Sales can view certificates only. Ask an administrator to renew expired ones in Catalog.</p>
+                <p className="text-[13px] text-zinc-500">Sales can view certificates only. Ask an administrator to renew expired ones in Catalogue.</p>
               </div>
             </Panel>
           ) : null}
@@ -349,20 +411,20 @@ async function OrderDetailPage({
         {/* ---- right column ---- */}
         <div className="grid gap-6">
           <Panel>
-            <PanelHeader title="Client & site" />
+            <PanelHeader title="Customer & site" />
             <div className="px-7 pt-1 pb-7">
               <DetailList
                 className="grid-cols-[96px_minmax(0,1fr)]"
                 rows={[
-                  ["Client", client?.company_name ?? ""],
+                  ["Customer", client?.company_name ?? ""],
                   ["Contact", [client?.contact_name, client?.phone].filter(Boolean).join(" · ")],
                   ["Email", client?.email ?? ""],
-                  ["Jobsite", o.jobsite_name],
+                  ["Site", o.jobsite_name],
                   ["PO", o.purchase_order],
                   ["Delivery", o.delivery_address],
-                  ["Window", `${formatDateTimeAu(o.start_at)} → ${formatDateTimeAu(o.end_at)}`],
-                  ...(o.off_rent_at ? ([["Off-rent", formatDateTimeAu(o.off_rent_at)]] as [string, string][]) : []),
-                  ["Deposit", `${deposit ? aud(deposit) : "—"} · Damage waiver: ${o.damage_waiver ? "Yes" : "No"}`],
+                  ["Hire period", `${formatDateTimeAu(o.start_at)} → ${formatDateTimeAu(o.end_at)} ${APP_TIME_ZONE_LABEL}`],
+                  ...(o.off_rent_at ? ([["Off-hire", `${formatDateTimeAu(o.off_rent_at)} ${APP_TIME_ZONE_LABEL}`]] as [string, string][]) : []),
+                  ["Bond", `${deposit ? aud(deposit) : "—"} · Damage waiver: ${o.damage_waiver ? "Yes" : "No"}`],
                   ["Fuel", fuel ? aud(fuel) : ""],
                 ]}
               />

@@ -15,7 +15,7 @@ const KIND_LABEL: Record<FollowUpItem["kind"], string> = {
   off_hire: "Off-hire",
   overdue_invoice: "AR",
   quote_expiring: "Quote",
-  account_stop: "Credit",
+  account_stop: "Account",
   lead: "Enquiry",
   delivery: "Logistics",
 };

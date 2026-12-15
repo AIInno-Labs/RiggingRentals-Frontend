@@ -282,7 +282,7 @@ export function KitLineDialog({
                       {item.qty * qty}
                       {itemShort ? (
                         <span
-                          title={`Only ${item.available_units} free for these dates`}
+                          title={`Only ${item.available_units} available for these dates`}
                           className="ml-1 inline-flex items-center text-[#b42318]"
                         >
                           <TriangleAlert aria-hidden className="size-3.5" />

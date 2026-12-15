@@ -35,18 +35,18 @@ export const metadata: Metadata = {
         : "http://localhost:3000"),
   ),
   title: "Rigging Rentals",
-  description: "Equipment rental operations for sales, workshop, and finance",
+  description: "Equipment hire operations for sales, workshop, and finance",
   applicationName: "Rigging Rentals",
   openGraph: {
     title: "Rigging Rentals",
-    description: "Equipment rental operations for sales, workshop, and finance",
+    description: "Equipment hire operations for sales, workshop, and finance",
     type: "website",
     siteName: "Rigging Rentals",
   },
   twitter: {
     card: "summary_large_image",
     title: "Rigging Rentals",
-    description: "Equipment rental operations for sales, workshop, and finance",
+    description: "Equipment hire operations for sales, workshop, and finance",
   },
 };
 

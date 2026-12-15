@@ -4,6 +4,7 @@ import * as React from "react";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { APP_TIME_ZONE_LABEL, formatClockAu, toPerthInput } from "@/lib/format-date";
 
 /*
  * The app's date field. <Input type="date" | "datetime-local"> renders this
@@ -116,8 +117,8 @@ export function DatePicker({
   function pickDay(day: Day) {
     if (!allowed(day)) return;
     if (withTime) {
-      const now = new Date();
-      emit(`${keyOf(day)}T${time || `${pad(now.getHours())}:${pad(now.getMinutes())}`}`);
+      // Times are Perth time (AWST), whatever the computer's own zone.
+      emit(`${keyOf(day)}T${time || toPerthInput().slice(11, 16)}`);
     } else {
       emit(keyOf(day));
       setOpen(false);
@@ -125,7 +126,7 @@ export function DatePicker({
   }
 
   const label = selected
-    ? `${showDate(selected)}${withTime && time ? ` · ${time}` : ""}`
+    ? `${showDate(selected)}${withTime && time ? ` · ${formatClockAu(time)} ${APP_TIME_ZONE_LABEL}` : ""}`
     : placeholder ?? (withTime ? "Pick date and time" : "Pick a date");
 
   return (
@@ -165,7 +166,7 @@ export function DatePicker({
           />
           {withTime ? (
             <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-zinc-50 px-3 py-2">
-              <span className="text-[13px] font-medium text-zinc-600">Time</span>
+              <span className="text-[13px] font-medium text-zinc-600">Time ({APP_TIME_ZONE_LABEL})</span>
               <input
                 type="time"
                 aria-label="Time"

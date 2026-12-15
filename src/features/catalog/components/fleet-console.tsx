@@ -302,8 +302,8 @@ export function FleetConsole({
   return (
     <div>
       <PageHeader
-        title="Fleet"
-        description="Yard models, RRP units and validity certificates."
+        title="Equipment"
+        description="Equipment models, units and certificates."
         actions={
           manageFleet ? (
             <>
@@ -327,7 +327,7 @@ export function FleetConsole({
 
       {!manageFleet ? (
         <Note tone="muted" className="mb-6 text-sm">
-          Rates and fleet details are view-only for your role. Ask an
+          Rates and equipment details are view-only for your role. Ask an
           administrator to change models, units or certificates. You can still
           open certificate files.
         </Note>
@@ -345,7 +345,7 @@ export function FleetConsole({
         <StatCard
           label="Units"
           value={counts.units}
-          hint={`${counts.onHire} on hire · ${counts.inYard} in yard`}
+          hint={`${counts.onHire} on hire · ${counts.inYard} in stock`}
           onClick={() =>
             update({ tab: "units", status: null, cert: null, file: null })
           }
@@ -374,7 +374,7 @@ export function FleetConsole({
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <ToggleTabs<FleetTab>
-          ariaLabel="Fleet view"
+          ariaLabel="Equipment view"
           value={tab}
           onChange={setTab}
           tabs={[
@@ -431,7 +431,7 @@ export function FleetConsole({
                   />
                   <UrlSearchInput
                     id="fleet-q"
-                    ariaLabel="Search the fleet"
+                    ariaLabel="Search equipment"
                     placeholder={
                       tab === "models"
                         ? "SKU, name, category…"

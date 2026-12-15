@@ -120,12 +120,12 @@ export async function listCertificatesAction(assetId: string): Promise<ActionRes
 export async function deleteClientAction(id: string): Promise<ActionResult<{ id: string }>> {
   const auth = await requireOrgAdmin();
   if (!auth.success) return auth;
-  if (!id) return fail("VALIDATION_ERROR", "Client id required");
+  if (!id) return fail("VALIDATION_ERROR", "Customer id required");
   try {
     await deleteCustomer(id);
     refreshData();
     return ok({ id });
   } catch (error) {
-    return apiFail(error, "Could not delete the client.");
+    return apiFail(error, "Could not delete the customer.");
   }
 }

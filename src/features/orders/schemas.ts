@@ -26,14 +26,16 @@ export const orderItemInputSchema = z
   });
 
 export const createOrderSchema = z.object({
-  client_id: z.string().guid("Select a client"),
+  client_id: z.string().guid("Select a customer"),
+  /** The person at the customer; null = their primary contact. */
+  contact_id: z.string().guid().nullable().optional(),
   start_at: z.string().min(1, "Start date is required"),
   end_at: z.string().min(1, "End date is required"),
   damage_waiver: z.boolean().default(false),
   fuel_surcharge: z.number().nonnegative("Fuel surcharge cannot be negative").default(0),
   security_deposit: z
     .number()
-    .nonnegative("Security deposit cannot be negative")
+    .nonnegative("Bond cannot be negative")
     .default(0),
   notes: z.string().default(""),
   jobsite_name: z.string().default(""),

@@ -11,8 +11,8 @@ const LINKS = [
   { href: "/availability", label: "Availability" },
   { href: "/logistics", label: "Logistics" },
   { href: "/maintenance", label: "Maintenance" },
-  { href: "/clients", label: "Clients" },
-  { href: "/catalog", label: "Catalog" },
+  { href: "/clients", label: "Customers" },
+  { href: "/catalog", label: "Catalogue" },
 ];
 
 export function AdminNav() {

@@ -32,7 +32,7 @@ export async function upsertClientAction(
     if (id) refreshData();
     return ok(saved);
   } catch (error) {
-    return apiFailure(error) ?? fail("DB_ERROR", "Could not save the client");
+    return apiFailure(error) ?? fail("DB_ERROR", "Could not save the customer");
   }
 }
 
@@ -59,7 +59,7 @@ export async function upsertCatalogAction(
     refreshData();
     return ok(saved);
   } catch (error) {
-    return apiFailure(error) ?? fail("DB_ERROR", "Could not save the catalog model");
+    return apiFailure(error) ?? fail("DB_ERROR", "Could not save the catalogue model");
   }
 }
 

@@ -26,7 +26,7 @@ const TABS: { id: ActionItem["tab"]; label: string }[] = [
   { id: "all", label: "All" },
   { id: "certs", label: "Certs" },
   { id: "logistics", label: "Logistics" },
-  { id: "maintenance", label: "Shop" },
+  { id: "maintenance", label: "Workshop" },
   { id: "billing", label: "Billing" },
   { id: "sales", label: "Sales" },
 ];
@@ -34,7 +34,7 @@ const TABS: { id: ActionItem["tab"]; label: string }[] = [
 function tabForAlert(a: OpsAlert): ActionItem["tab"] {
   const t = `${a.title} ${a.detail}`.toLowerCase();
   if (t.includes("cert")) return "certs";
-  if (t.includes("off-rent") || t.includes("pickup") || t.includes("delivery"))
+  if (t.includes("off-rent") || t.includes("off-hire") || t.includes("pickup") || t.includes("collection") || t.includes("delivery"))
     return "logistics";
   if (t.includes("maintenance") || t.includes("parts") || t.includes("inspection"))
     return "maintenance";
@@ -154,7 +154,7 @@ export function ActionRequiredPanel({
 
       {filtered.length === 0 ? (
         <p className="rounded-xl border border-dashed border-[#d4d4d8] px-3 py-6 text-center text-sm text-muted-foreground">
-          Nothing urgent. Yard is clear.
+          Nothing urgent. All clear.
         </p>
       ) : (
         <ul className="space-y-2">

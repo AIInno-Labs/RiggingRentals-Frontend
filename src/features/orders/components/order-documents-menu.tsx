@@ -86,7 +86,7 @@ export function OrderDocumentsMenu({
         {showReturnReceipt && workshopOrderId ? (
           <DropdownMenuItem asChild>
             <Link href={`/workshop/orders/${workshopOrderId}/return-receipt`}>
-              Return receipt
+              Return docket
             </Link>
           </DropdownMenuItem>
         ) : null}

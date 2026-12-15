@@ -34,7 +34,7 @@ export async function getFollowUps(): Promise<FollowUpItem[]> {
     items.push({
       id: `stop-${c.id}`,
       kind: "account_stop",
-      title: `${c.company_name} — clear credit stop`,
+      title: `${c.company_name} — clear account stop`,
       detail: c.on_stop_reason || "Cannot confirm or dispatch until cleared",
       href: `/clients/${c.id}`,
       urgency: "now",
@@ -71,9 +71,9 @@ export async function getFollowUps(): Promise<FollowUpItem[]> {
       kind: "off_hire",
       title:
         o.status === "off_rent_pending"
-          ? `Call pickup — ${o.order_number}`
+          ? `Arrange collection — ${o.order_number}`
           : `Hire ending — ${o.order_number}`,
-      detail: `${o.client_name || "Client"} · end ${due}`,
+      detail: `${o.client_name || "Customer"} · end ${due}`,
       href: `/orders/${o.id}`,
       urgency: due <= today || o.status === "off_rent_pending" ? "now" : "soon",
     });
@@ -104,7 +104,7 @@ export async function getFollowUps(): Promise<FollowUpItem[]> {
       id: `q-${o.id}`,
       kind: "quote_expiring",
       title: `Confirm ${o.order_number}`,
-      detail: `${o.client_name || "Client"} · valid until ${validUntil}`,
+      detail: `${o.client_name || "Customer"} · valid until ${validUntil}`,
       href: `/orders/${o.id}`,
       urgency: validUntil <= today ? "now" : "soon",
     });
@@ -118,8 +118,8 @@ export async function getFollowUps(): Promise<FollowUpItem[]> {
     items.push({
       id: `del-${d.id}`,
       kind: "delivery",
-      title: d.type === "pickup" ? `Run pickup — ${d.orderNo || "hire"}` : `Run delivery — ${d.orderNo || "hire"}`,
-      detail: `${d.customerName || "Client"} · ${d.status.replaceAll("_", " ")} · ${day ?? "no time set"}${
+      title: d.type === "pickup" ? `Run collection — ${d.orderNo || "hire"}` : `Run delivery — ${d.orderNo || "hire"}`,
+      detail: `${d.customerName || "Customer"} · ${d.status.replaceAll("_", " ")} · ${day ?? "no time set"}${
         d.address ? ` · ${d.address}` : ""
       }`,
       href: "/logistics",

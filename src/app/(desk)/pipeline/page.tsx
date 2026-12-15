@@ -30,7 +30,9 @@ async function PipelinePage({
   ]);
 
   const equipmentByOrder = new Map<string, string>();
+  const kitsByOrder = new Map<string, string[]>();
   for (const r of itemRows) {
+    if (r.kit_name) kitsByOrder.set(r.order_id, [...(kitsByOrder.get(r.order_id) ?? []), r.kit_name]);
     if (equipmentByOrder.has(r.order_id)) continue;
     const label =
       r.sku || r.name
@@ -44,6 +46,7 @@ async function PipelinePage({
     .map((r) => ({
       id: r.id,
       order_number: r.order_number,
+      quote_number: r.quote_number,
       status: r.status,
       start_at: r.start_at,
       end_at: r.end_at,
@@ -53,6 +56,7 @@ async function PipelinePage({
       hire_accepted_by: r.hire_accepted_by,
       clients: r.client_name ? { company_name: r.client_name } : null,
       equipment_label: equipmentByOrder.get(r.id),
+      kit_names: kitsByOrder.get(r.id),
       fully_picked: r.fully_picked,
     }));
 
@@ -72,6 +76,7 @@ async function PipelinePage({
       leadCount={leadCount}
       initialTab={statusFilterFrom(focusStatus)}
       initialQuery={q}
+      initialLayout={sp.layout === "board" || sp.layout === "list" ? sp.layout : undefined}
     />
   );
 }

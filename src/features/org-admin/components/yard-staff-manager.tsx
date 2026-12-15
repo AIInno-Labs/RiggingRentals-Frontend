@@ -58,7 +58,7 @@ export function PeopleTabs({
       onChange={go}
       tabs={[
         { value: "logins", label: "Staff logins", count: loginCount },
-        { value: "staff", label: "Yard staff (no login)", count: staffCount },
+        { value: "staff", label: "Operations staff (no login)", count: staffCount },
       ]}
     />
   );
@@ -96,13 +96,13 @@ export function YardStaffManager({
   return (
     <div>
       <PageHeader
-        eyebrow="Organization"
+        eyebrow="Organisation"
         title="Users"
-        description="Yard staff don't sign in. Add them here so the workshop can put them on a job's pre-pick or pack task."
+        description="Operations staff don't sign in. Add them here so the workshop can put them on a job's pre-pick or pack task."
         actions={
           canCreate ? (
             <Button className={SA_BUTTON.primary} onClick={() => setMode({ kind: "add" })}>
-              Add yard staff
+              Add operations staff
             </Button>
           ) : undefined
         }
@@ -127,7 +127,7 @@ export function YardStaffManager({
               {rows.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5}>
-                    <EmptyState>No yard staff yet. Add the people who pick and pack in the yard.</EmptyState>
+                    <EmptyState>No operations staff yet. Add the people who pick and pack in the yard.</EmptyState>
                   </TableCell>
                 </TableRow>
               ) : (
@@ -200,7 +200,7 @@ export function YardStaffManager({
       <ConfirmDialog
         open={deactivating !== null}
         onOpenChange={(open) => !open && setDeactivating(null)}
-        title="Deactivate yard staff?"
+        title="Deactivate operations staff?"
         body={
           <>
             <strong>{deactivating?.name}</strong> can&apos;t be put on new jobs. Their name stays on jobs they already
@@ -253,8 +253,8 @@ function StaffFormDialog({ mode, onClose }: { mode: Exclude<Mode, null>; onClose
     <FormDialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={editing ? `Edit ${editing.name}` : "Add yard staff"}
-      subtitle={editing ? "Yard staff (no login)" : "For people who work in the yard but don't sign in."}
+      title={editing ? `Edit ${editing.name}` : "Add operations staff"}
+      subtitle={editing ? "Operations staff (no login)" : "For people who work in the yard but don't sign in."}
       error={error}
       pending={pending}
       submitLabel={editing ? "Save changes" : "Add"}

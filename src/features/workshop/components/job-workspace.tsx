@@ -39,12 +39,15 @@ import {
 import {
   CheckList,
   PICK_STATUSES,
+  KitBadge,
+  LineGroups,
   PhotoButton,
   SerialChip,
   fullyPicked,
   hasAction,
   money,
   neededCount,
+  orderKitNames,
   pickedCount,
   plain,
   shortDate,
@@ -121,7 +124,12 @@ export function JobWorkspace({
       </Link>
       <PageHeader
         title={order.orderNo}
-        badge={<StatusPill status={shownStatus(order)} />}
+        badge={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <StatusPill status={shownStatus(order)} />
+            <KitBadge names={orderKitNames(order)} />
+          </span>
+        }
         description={[order.customerName, order.jobsite].filter(Boolean).join(" · ") || undefined}
         actions={
           <>
@@ -133,7 +141,7 @@ export function JobWorkspace({
             </Button>
             {out ? (
               <Button asChild variant="outline" className={SA_BUTTON.outline}>
-                <Link href={`${href}/return-receipt`}>Return receipt</Link>
+                <Link href={`${href}/return-receipt`}>Return docket</Link>
               </Button>
             ) : null}
             {CANCELLABLE_STATUSES.includes(order.status) && can.cancel ? (
@@ -213,7 +221,7 @@ function PeoplePanel({ order, can }: { order: Order; can: JobAbilities }) {
                         "inline-flex h-8 items-center gap-1.5 rounded-full border border-zinc-200 bg-white pr-1.5 pl-3 text-sm",
                         p.active === false && "opacity-60",
                       )}
-                      title={p.type === "staff" ? "Yard staff" : p.email ?? undefined}
+                      title={p.type === "staff" ? "Operations staff" : p.email ?? undefined}
                     >
                       <span className="font-medium">{p.name}</span>
                       {p.type === "staff" ? <span className="text-[11px] text-zinc-500">staff</span> : null}
@@ -268,21 +276,25 @@ function PickPanel({ order, picking, can }: { order: Order; picking: boolean; ca
       />
       <div className="space-y-3 px-6 pb-6">
         {order.lines.length === 0 ? <EmptyState>No lines on this order.</EmptyState> : null}
-        {order.lines.map((line) => (
-          <LineBox
-            key={line.id}
-            line={line}
-            picking={picking}
-            canPick={picking && can.pick}
-            onAssign={() => setPickLine(line)}
-            onRemove={
-              picking && can.pick
-                ? (assignmentId, serial) => void run(() => unpickSerial(order.id, assignmentId), `${serial} taken off`)
-                : undefined
-            }
-            removing={pending}
-          />
-        ))}
+        <LineGroups
+          lines={order.lines}
+          kitStatus={picking ? undefined : order.kitReturnStatus}
+          renderLine={(line) => (
+            <LineBox
+              key={line.id}
+              line={line}
+              picking={picking}
+              canPick={picking && can.pick}
+              onAssign={() => setPickLine(line)}
+              onRemove={
+                picking && can.pick
+                  ? (assignmentId, serial) => void run(() => unpickSerial(order.id, assignmentId), `${serial} taken off`)
+                  : undefined
+              }
+              removing={pending}
+            />
+          )}
+        />
 
         {order.certificateOverrides.length > 0 ? (
           <div className="rounded-xl border border-brand/60 bg-[#fffbe0] p-4">
@@ -497,7 +509,7 @@ function DispatchedPanel({ order, can }: { order: Order; can: JobAbilities }) {
             ) : null}
             {canOffRent ? (
               <Button className={order.offRentAt ? SA_BUTTON.outline : SA_BUTTON.dark} variant={order.offRentAt ? "outline" : "default"} onClick={() => setOffRent(true)}>
-                {order.offRentAt ? "Change off rent" : "Off rent"}
+                {order.offRentAt ? "Change off-hire" : "Off-hire"}
               </Button>
             ) : null}
           </>
@@ -510,7 +522,7 @@ function DispatchedPanel({ order, can }: { order: Order; can: JobAbilities }) {
             ["Driver", order.driverName ?? ""],
             ["Vehicle rego", order.vehicleRego ?? ""],
             ["Notes", order.dispatchNotes ?? ""],
-            ["Off rent", order.offRentAt ? shortDateTime(order.offRentAt) : "Still on hire"],
+            ["Off-hire", order.offRentAt ? shortDateTime(order.offRentAt) : "Still on hire"],
           ]}
         />
       </div>
@@ -542,6 +554,17 @@ function ReturnsPanel({ order, sheet, can }: { order: Order; sheet: ReturnSheet;
   // Ticks only count for items still out (anything that came back meanwhile drops off).
   const selected = ticked.filter((id) => outstanding.some((i) => i.assignmentId === id));
   const chosen = outstanding.filter((i) => selected.includes(i.assignmentId));
+  // Which kit each serial went out in (from the order lines), for the tag on each row.
+  const kitOf = useMemo(
+    () =>
+      new Map(
+        order.lines
+          .filter((line) => line.customKitId)
+          .flatMap((line) => line.assets.map((asset) => [asset.id, line.kitName || "Kit"] as const)),
+      ),
+    [order.lines],
+  );
+  const kits = order.kitReturnStatus ?? [];
 
   return (
     <section id="returns" className="scroll-mt-24">
@@ -571,6 +594,30 @@ function ReturnsPanel({ order, sheet, can }: { order: Order; sheet: ReturnSheet;
           }
         />
         <div className="space-y-5 px-6 pb-6">
+          {kits.length > 0 ? (
+            <div className="rounded-xl border-2 border-brand/70 bg-[#fffdf0] p-4">
+              <Eyebrow className="mb-3">Kits</Eyebrow>
+              <ul className="space-y-3">
+                {kits.map((kit) => {
+                  const done = kit.returnedUnits >= kit.totalUnits;
+                  const pct = kit.totalUnits ? Math.min(100, Math.round((kit.returnedUnits / kit.totalUnits) * 100)) : 0;
+                  return (
+                    <li key={kit.customKitId}>
+                      <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                        <span className="font-semibold text-brand-ink">{kit.kitName || "Kit"}</span>
+                        <span className={cn("tabular-nums", done ? "font-semibold text-emerald-700" : "text-zinc-600")}>
+                          {kit.returnedUnits} of {kit.totalUnits} back{done ? " · complete" : ""}
+                        </span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-zinc-200" aria-hidden>
+                        <div className={cn("h-full rounded-full", done ? "bg-emerald-600" : "bg-brand-ink")} style={{ width: `${pct}%` }} />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
           {sheet.categories.map((cat) => (
             <div key={cat.categoryId ?? cat.categoryName ?? "none"}>
               <Eyebrow className="mb-2">{cat.categoryName || "Other"}</Eyebrow>
@@ -579,6 +626,7 @@ function ReturnsPanel({ order, sheet, can }: { order: Order; sheet: ReturnSheet;
                   <ReturnRow
                     key={item.assignmentId}
                     item={item}
+                    kitName={kitOf.get(item.assignmentId)}
                     selectable={canReturn && !item.returned}
                     selected={selected.includes(item.assignmentId)}
                     onSelect={(on) =>
@@ -610,12 +658,15 @@ function ReturnRow({
   selected,
   onSelect,
   onCharges,
+  kitName,
 }: {
   item: ReturnSheetItem;
   selectable: boolean;
   selected: boolean;
   onSelect: (on: boolean) => void;
   onCharges?: () => void;
+  /** The kit this serial went out in, if any. */
+  kitName?: string;
 }) {
   const total = (item.damageCharge ?? 0) + (item.cleaningCharge ?? 0) + (item.missingCharge ?? 0);
   const title = (
@@ -623,6 +674,11 @@ function ReturnRow({
       <span className="flex flex-wrap items-center gap-x-2">
         <span className="font-mono text-sm font-semibold">{item.serialNo}</span>
         <span className="text-[13px] text-zinc-500">{[item.sku, item.modelName].filter(Boolean).join(" ")}</span>
+        {kitName ? (
+          <span className="inline-flex h-5 items-center rounded-full bg-brand px-2 text-[11.5px] font-semibold text-brand-ink">
+            Kit · {kitName}
+          </span>
+        ) : null}
       </span>
     </span>
   );
@@ -640,7 +696,7 @@ function ReturnRow({
               ]
                 .filter(Boolean)
                 .join(" · ")
-            : `Out since ${shortDate(item.dispatchedAt)}${item.dispatchMeter !== null ? ` · meter ${plain(item.dispatchMeter)}` : ""}`}
+            : `Out since ${shortDate(item.dispatchedAt)}${item.dispatchMeter !== null ? ` · hours out ${plain(item.dispatchMeter)}` : ""}`}
         </p>
         {item.workOrders.length > 0 ? (
           <p className={cn("mt-1 flex flex-wrap gap-1.5 text-[12.5px]", selectable && "pl-7")}>
@@ -679,12 +735,12 @@ function SummaryPanel({ order, sheet }: { order: Order; sheet: ReturnSheet | nul
         <DetailList
           rows={[
             ["Customer", order.customerName ?? ""],
-            ["Jobsite", order.jobsite ?? ""],
+            ["Site", order.jobsite ?? ""],
             ["Deliver to", order.deliveryAddress ?? ""],
             ["PO", order.customerPo ?? ""],
             ["Out", shortDate(order.hireStart)],
             ["Back", shortDate(order.hireEnd)],
-            ["Off rent", order.offRentAt ? shortDateTime(order.offRentAt) : ""],
+            ["Off-hire", order.offRentAt ? shortDateTime(order.offRentAt) : ""],
             ["Packs", order.packs.length ? `${order.packs.length} · ${plain(order.totalWeightKg ?? 0)} kg` : ""],
             ["Quote", order.quoteNo ?? ""],
             ...(sheet ? ([["Returned", `${sheet.returnedCount} of ${sheet.totalItems}`]] as [string, string][]) : []),

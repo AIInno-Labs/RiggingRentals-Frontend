@@ -1,7 +1,7 @@
 import { ACTIVE_ORDER_STATUSES, ORDER_STATUSES, type OrderStatus } from "@/features/domain/types";
 import { ApiError } from "@/features/super-admin/api/contract";
 import { request } from "@/features/super-admin/api/http/client";
-import { getClient, listClients, type ApiClientRow } from "@/features/ops/api/rental-api";
+import { getClient, listClientContacts, listClients, type ApiClientRow } from "@/features/ops/api/rental-api";
 import { listKits } from "@/features/ops/api/kits-api";
 
 /**
@@ -39,7 +39,24 @@ export type OrderListRow = {
   fully_picked: boolean;
   /** The workshop order (GET /orders/{id}) once the quote is converted. */
   workshop_order_id: string | null;
+  /** The quote's own number (QTE-0042), kept after conversion. Gives the creation order. */
+  quote_number: string;
 };
+
+/**
+ * Newest first. Quote numbers count up per organisation as quotes are made
+ * (QTE-0001, QTE-0002, …) and every row is a quote, so the number is the
+ * creation order, even after the row shows its ORD- number. QuoteDTO has no
+ * createdAt to sort by instead.
+ */
+export function newestFirst(a: { quote_number?: string }, b: { quote_number?: string }): number {
+  return quoteSequence(b.quote_number) - quoteSequence(a.quote_number);
+}
+
+function quoteSequence(quoteNumber: string | undefined): number {
+  const digits = /(\d+)\s*$/.exec(quoteNumber ?? "")?.[1];
+  return digits ? Number(digits) : 0;
+}
 
 /* ---------- order status (from /orders) ---------- */
 
@@ -95,7 +112,7 @@ export async function listOrders(): Promise<OrderListRow[]> {
   const byId = new Map(clients.map((client) => [client.id, client]));
   return quotes
     .map((quote) => toListRow(quote, quote.customerId ? byId.get(quote.customerId) : undefined, facts))
-    .sort((a, b) => b.order_number.localeCompare(a.order_number));
+    .sort(newestFirst);
 }
 
 /** Quotes for one customer. The list endpoint has no customer filter, so this filters the org list. */
@@ -205,6 +222,8 @@ export type OrderLineRow = {
   rate_basis: string;
   sku: string;
   name: string;
+  /** Set when this line is a kit. */
+  kit_name: string | null;
 };
 
 /** First-line labels for the pipeline, from quote lines. */
@@ -222,6 +241,7 @@ export async function listOrderLines(): Promise<OrderLineRow[]> {
         rate_basis: "daily",
         sku: line.sku ?? line.kitSku ?? "",
         name: line.modelName || line.kitName || line.categoryName || "",
+        kit_name: line.kitId ? line.kitName || "Kit" : null,
       });
     }
   }
@@ -264,12 +284,16 @@ export type OrderRecord = {
   delivery_required: boolean;
   pickup_required: boolean;
   clients: OrderClient | null;
+  /** The person at the customer this quote is for (null = their primary contact). */
+  contact_id: string | null;
   /** Every serial picked (a pre pick order then shows "ready to dispatch"). */
   fully_picked: boolean;
   /** The workshop order (GET /orders/{id}) once the quote is converted. */
   workshop_order_id: string | null;
   /** Why the order was cancelled (cancelled orders only). */
   cancelled_reason: string | null;
+  /** The quote's own number. Once converted, `order_number` shows the order number instead. */
+  quote_number: string;
 };
 
 export type OrderCatalogRef = {
@@ -367,11 +391,19 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
     if (error instanceof ApiError && error.code === "NOT_FOUND") return null;
     throw error;
   }
-  const [client, facts] = await Promise.all([
+  const [client, facts, contacts] = await Promise.all([
     quote.customerId ? getClient(quote.customerId) : Promise.resolve(null),
     quote.orderId ? loadOrderFacts() : Promise.resolve(new Map<string, OrderFact>()),
+    quote.customerId && quote.contactId
+      ? listClientContacts(quote.customerId, { includeInactive: true }).catch(() => [])
+      : Promise.resolve([]),
   ]);
-  return toDetail(quote, client, facts);
+  // The quote's own contact (if picked) replaces the customer's primary contact on screen and on documents.
+  const contact = contacts.find((row) => row.id === quote.contactId);
+  const withContact = client && contact
+    ? { ...client, contact_name: contact.name, email: contact.email || client.email, phone: contact.phone || contact.mobile || client.phone }
+    : client;
+  return toDetail(quote, withContact, facts);
 }
 
 /** Quotes whose desk status is one of `statuses`, with their lines. */
@@ -388,6 +420,8 @@ export async function listOrderDetailsByStatus(statuses: readonly OrderStatus[])
 
 export type QuoteDraftInput = {
   client_id: string;
+  /** The person at the customer (undefined = keep what the quote has). */
+  contact_id?: string | null;
   start_at: string;
   end_at: string;
   damage_waiver: boolean;
@@ -691,6 +725,7 @@ function toListRow(quote: BackendQuote, client: ApiClientRow | undefined, facts:
     status: statusOf(quote, facts),
     fully_picked: fact?.fullyPicked ?? false,
     workshop_order_id: fact?.orderId ?? quote.orderId ?? null,
+    quote_number: quote.quoteNo,
     start_at: text(quote.hireStart),
     end_at: text(quote.hireEnd),
     jobsite_name: text(quote.jobsite),
@@ -727,6 +762,7 @@ function toDetail(quote: BackendQuote, client: ApiClientRow | null, facts: Map<s
       fully_picked: fact?.fullyPicked ?? false,
       workshop_order_id: fact?.orderId ?? quote.orderId ?? null,
       cancelled_reason: fact?.cancelledReason ?? null,
+      quote_number: quote.quoteNo,
       client_id: quote.customerId,
       start_at: text(quote.hireStart),
       end_at: text(quote.hireEnd),
@@ -750,6 +786,7 @@ function toDetail(quote: BackendQuote, client: ApiClientRow | null, facts: Map<s
       delivery_required: quote.deliveryRequired !== false,
       pickup_required: quote.pickupRequired !== false,
       clients: toClient(client),
+      contact_id: quote.contactId,
     },
     items: (quote.lines ?? []).map((line) => ({
       id: line.id,
@@ -800,7 +837,7 @@ function toDetail(quote: BackendQuote, client: ApiClientRow | null, facts: Map<s
 function headerForDraft(current: BackendQuote | null, input: QuoteDraftInput) {
   return {
     customerId: input.client_id,
-    contactId: current?.contactId ?? null,
+    contactId: input.contact_id !== undefined ? input.contact_id : (current?.contactId ?? null),
     hireStart: input.start_at,
     hireEnd: input.end_at,
     jobsite: input.jobsite_name,
@@ -864,7 +901,7 @@ type LineBody = {
   categoryId: string | null;
   modelId: string | null;
   kitId: string | null;
-  /** A kit line's own composition - omitted (not sent) clones the catalog kit's template. */
+  /** A kit line's own composition - omitted (not sent) clones the catalogue kit's template. */
   items?: LineBodyItem[];
   qty: number;
   dailyRate: number | null;
@@ -937,7 +974,7 @@ function resolveLines(items: QuoteDraftLine[], refs: LineRefs): ResolvedLine[] {
     if (!categoryId) {
       throw new ApiError(
         "VALIDATION",
-        `Line ${index + 1}: category "${item.category}" isn't in the catalog. Add it under Catalog → Categories, or pick another.`,
+        `Line ${index + 1}: category "${item.category}" isn't in the catalogue. Add it under Catalogue → Categories, or pick another.`,
         400,
       );
     }

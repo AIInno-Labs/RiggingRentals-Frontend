@@ -31,6 +31,7 @@ async function EditDraftOrderPage({
     order_number: string;
     status: string;
     client_id: string;
+    contact_id: string | null;
     start_at: string;
     end_at: string;
     damage_waiver: boolean;
@@ -107,6 +108,7 @@ async function EditDraftOrderPage({
     };
     return {
       id: row.id,
+      sku: row.sku,
       label: `${row.sku} — ${row.name}`,
       category: row.category ?? "",
       daily_rate: asNumber(row.daily_rate),
@@ -120,6 +122,7 @@ async function EditDraftOrderPage({
     orderId: o.id,
     orderNumber: o.order_number,
     clientId: o.client_id,
+    contactId: o.contact_id,
     startAt: toDateInputValue(o.start_at),
     endAt: toDateInputValue(o.end_at),
     damageWaiver: o.damage_waiver,

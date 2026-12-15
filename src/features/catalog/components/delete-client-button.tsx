@@ -36,7 +36,7 @@ export function DeleteClientButton({ clientId, companyName }: { clientId: string
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}
-        title="Delete client?"
+        title="Delete customer?"
         body={
           <>
             <strong>{companyName}</strong> will be removed from Customers and can&apos;t be picked for new quotes.

@@ -1,4 +1,4 @@
-/** Org Admin "Organization" area routes. */
+/** Org Admin "Organisation" area routes. */
 export const ORG_PATHS = {
   users: "/users",
   roles: "/roles",

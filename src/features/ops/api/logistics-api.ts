@@ -148,7 +148,7 @@ export function cancelTrip(id: string, reason: string): Promise<Trip> {
 export const OPEN_TRIP_STATUSES: TripStatus[] = ["scheduled", "en_route"];
 
 export function tripTypeLabel(type: TripType | string): string {
-  return type === "pickup" ? "Pickup" : "Delivery";
+  return type === "pickup" ? "Collection" : "Delivery";
 }
 
 function tripBody(input: TripInput) {

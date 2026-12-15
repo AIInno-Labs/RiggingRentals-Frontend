@@ -175,7 +175,7 @@ function TripForm({
           ? `${trip.orderNo} · ${trip.customerName ?? ""}`
           : fixedOrder
             ? `${fixedOrder.orderNo} · ${fixedOrder.customerName ?? ""}`
-            : "A delivery to site or a pickup back to the yard"
+            : "A delivery to site or a collection back to the yard"
       }
       error={error}
       pending={pending}
@@ -211,7 +211,7 @@ function TripForm({
             onChange={chooseType}
             options={[
               { value: "delivery", label: "Delivery to site" },
-              { value: "pickup", label: "Pickup to yard" },
+              { value: "pickup", label: "Collection to yard" },
             ]}
           />
         </Field>
@@ -335,7 +335,7 @@ function driverOptions({ users, staff, loading }: Drivers, trip: Trip | undefine
   for (const s of staff) {
     options.push(
       <option key={`s${s.id}`} value={`s:${s.id}`}>
-        {`${s.name} · yard staff`}
+        {`${s.name} · operations staff`}
       </option>,
     );
   }
