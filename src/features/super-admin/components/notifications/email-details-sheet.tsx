@@ -144,7 +144,7 @@ export function EmailDetailsSheet({
       </SidePanel>
 
       <Dialog open={previewing && !!t} onOpenChange={setPreviewing}>
-        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-2xl border-zinc-200 p-0 sm:max-w-180">
+        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-clip rounded-2xl border-zinc-200 p-0 sm:max-w-180">
           <DialogHeader className="gap-1.5 border-b border-zinc-200 px-7 pt-6 pr-14 pb-5 text-left">
             <span aria-hidden className="mb-1 block h-1 w-10 rounded-full bg-brand" />
             <DialogTitle className="font-display text-[28px] leading-tight font-semibold tracking-tight text-brand-ink">

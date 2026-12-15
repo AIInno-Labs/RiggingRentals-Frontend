@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PendingLabel, Spinner } from "@/components/spinner";
 import { ToneBadge } from "@/features/super-admin/components/common/badges";
-import { NativeSelect, ToggleSwitch } from "@/features/super-admin/components/common/form-parts";
+import { SelectBox, ToggleSwitch } from "@/features/super-admin/components/common/form-parts";
 import { EmptyState, PageHeader, Panel, SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
 import { saveOrgParameterAction } from "@/features/org-admin/actions";
 import { cn } from "@/lib/utils";
@@ -117,7 +117,7 @@ function ParameterRow({ parameter: p }: { parameter: OrgParameterView }) {
           }}
         >
           {p.type === "select" ? (
-            <NativeSelect
+            <SelectBox
               className={CONTROL}
               value={value}
               disabled={pending}
@@ -130,7 +130,7 @@ function ParameterRow({ parameter: p }: { parameter: OrgParameterView }) {
                   {o}
                 </option>
               ))}
-            </NativeSelect>
+            </SelectBox>
           ) : (
             <Input
               className={cn(CONTROL, p.type === "secret" && "font-mono")}

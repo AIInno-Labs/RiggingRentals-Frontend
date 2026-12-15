@@ -25,6 +25,7 @@ const leadSchema = z.object({
   estimate_notes: z.string().default(""),
   estimated_value: z.number().nonnegative().default(0),
   status: z.enum(["new", "qualified", "quoted", "won", "lost"]).default("new"),
+  customer_id: z.string().guid().optional(),
 });
 
 export async function createLeadAction(

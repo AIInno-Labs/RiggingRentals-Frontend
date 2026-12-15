@@ -16,10 +16,20 @@ const TONE: Record<string, string> = {
   // workshop order
   confirmed: "border-sky-700/50 bg-sky-100 text-sky-950",
   pre_pick: "border-amber-700/50 bg-amber-100 text-amber-950",
+  // pre pick stage with every serial picked (see orderDisplayStatus)
+  ready_to_dispatch: "border-[#111111]/30 bg-[#fff7c2] text-[#111111]",
   dispatched: "border-emerald-700/50 bg-emerald-100 text-emerald-950",
   off_rent_pending: "border-orange-700/50 bg-orange-100 text-orange-950",
+  partially_returned: "border-orange-700/50 bg-orange-100 text-orange-950",
   returned: "border-[#52525b]/40 bg-[#f4f4f5] text-[#27272a]",
+  invoiced: "border-emerald-700/50 bg-emerald-100 text-emerald-950",
+  // work orders (DEL13)
+  pending_confirmation: "border-amber-700/50 bg-amber-100 text-amber-950",
+  done: "border-emerald-700/50 bg-emerald-100 text-emerald-950",
   cancelled: "border-[#d4d4d8] bg-white text-[#71717a]",
+  // delivery & pickup trips (DEL14)
+  scheduled: "border-[#d4d4d8] bg-[#f4f4f5] text-[#3f3f46]",
+  en_route: "border-[#111111]/30 bg-[#fff7c2] text-[#111111]",
   // invoices
   draft: "border-amber-700/50 bg-amber-100 text-amber-950",
   approved: "border-sky-700/50 bg-sky-100 text-sky-950",
@@ -33,6 +43,17 @@ const TONE: Record<string, string> = {
   maintenance: "border-orange-700/50 bg-orange-100 text-orange-950",
   in_inspection: "border-amber-700/50 bg-amber-100 text-amber-950",
 };
+
+/** Words that differ from the status code. */
+const STATUS_LABEL: Record<string, string> = {
+  pending_confirmation: "waiting for confirmation",
+};
+
+/** The words a status shows as (lower case), e.g. off_rent_pending → "off rent pending". */
+export function statusLabel(status: string): string {
+  const key = status.toLowerCase();
+  return STATUS_LABEL[key] ?? key.replaceAll("_", " ");
+}
 
 export function StatusPill({
   status,
@@ -51,7 +72,7 @@ export function StatusPill({
         className,
       )}
     >
-      {key === "pre_pick" ? "ready for dispatch" : status.replaceAll("_", " ")}
+      {STATUS_LABEL[key] ?? status.replaceAll("_", " ")}
     </Badge>
   );
 }

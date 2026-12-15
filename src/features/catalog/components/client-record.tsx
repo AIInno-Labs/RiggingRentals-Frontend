@@ -23,6 +23,8 @@ export type ClientHistoryRow = {
   jobsite_name: string;
   purchase_order: string;
   security_deposit: number;
+  /** Every serial picked (a pre pick order then shows "ready to dispatch"). */
+  fully_picked?: boolean;
 };
 
 /** One customer: details on the right, rental history on the left; edits open the centre modal. */
@@ -99,7 +101,7 @@ export function ClientRecord({
                         {o.security_deposit ? `$${Number(o.security_deposit).toLocaleString("en-AU")}` : "—"}
                       </TableCell>
                       <TableCell>
-                        <OrderStatusPill status={o.status} />
+                        <OrderStatusPill status={o.status} fullyPicked={o.fully_picked} />
                       </TableCell>
                     </ClickableRow>
                   ))

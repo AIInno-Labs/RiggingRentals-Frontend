@@ -1,4 +1,4 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { FollowUpsPanel } from "@/features/dashboard/components/follow-ups-panel";
 import { getFollowUps } from "@/features/dashboard/get-follow-ups";
@@ -57,7 +57,7 @@ export async function SalesDeskHome() {
       id: `lead-${l.id}`,
       kind: "lead" as const,
       title: `Convert ${l.company_name}`,
-      detail: `${l.status}${l.contact_name ? ` Â· ${l.contact_name}` : ""} â€” open enquiry`,
+      detail: `${l.status}${l.contact_name ? ` · ${l.contact_name}` : ""} — open enquiry`,
       href: "/leads",
       urgency: "now" as const,
     }));
@@ -73,7 +73,7 @@ export async function SalesDeskHome() {
   return (
     <div>
       <PageHeader
-        eyebrow={`Today Â· ${today}`}
+        eyebrow={`Today · ${today}`}
         title="Sales desk"
         description="One next action each. Clear the list from the top."
         actions={
@@ -154,12 +154,12 @@ export async function SalesDeskHome() {
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[15px] font-semibold text-brand-ink">
-                          {q.client_name || "â€”"}
+                          {q.client_name || "—"}
                         </p>
                         <p className="mt-0.5 truncate text-[13px] text-zinc-500">
                           {q.order_number}
                           {q.start_at && q.end_at
-                            ? ` Â· ${hireWindow(q.start_at, q.end_at)}`
+                            ? ` · ${hireWindow(q.start_at, q.end_at)}`
                             : ""}
                         </p>
                       </div>

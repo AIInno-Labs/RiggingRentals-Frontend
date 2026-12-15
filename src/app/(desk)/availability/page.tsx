@@ -3,7 +3,7 @@
 import { clientPage } from "@/lib/data/client-page";
 import { listAssets, listCatalog, listModelAvailability } from "@/features/ops/api/rental-api";
 import { listBookedLines } from "@/features/ops/api/orders-api";
-import { listOpenWorkOrders } from "@/features/ops/api/maintenance-api";
+import { BLOCKING_WORK_ORDER_STATUSES, listWorkOrders } from "@/features/workshop/api/workshop-api";
 import { FleetWorkspace } from "@/features/availability/components/availability-grid";
 import { AvailabilitySkeleton } from "@/features/super-admin/components/common/skeletons";
 import type {
@@ -76,7 +76,8 @@ async function AvailabilityPage({
     listCatalog(),
     listAssets(),
     listBookedLines(),
-    listOpenWorkOrders(),
+    // A broken work-order call shouldn't blank the whole yard grid.
+    listWorkOrders({ status: BLOCKING_WORK_ORDER_STATUSES }).catch(() => []),
     listModelAvailability(from, to),
   ]);
   const catalog = models.filter((row) => row.is_active);
@@ -102,16 +103,18 @@ async function AvailabilityPage({
   }
 
   const holdsByCatalog = new Map<string, AvailabilityHold[]>();
+  // Waiting / open work orders keep their unit out of the yard.
+  const assetById = new Map(assets.map((a) => [a.id, a]));
   for (const r of wos) {
-    const asset = r.asset;
+    const asset = r.instrumentId ? assetById.get(r.instrumentId) : undefined;
     if (!asset) continue;
     const list = holdsByCatalog.get(asset.catalog_id) ?? [];
     list.push({
       id: r.id,
-      title: r.title,
+      title: [r.woNo, r.title || r.type.replaceAll("_", " ")].filter(Boolean).join(" · "),
       status: r.status,
       serial_number: asset.serial_number,
-      due_at: r.due_at,
+      due_at: null,
     });
     holdsByCatalog.set(asset.catalog_id, list);
   }

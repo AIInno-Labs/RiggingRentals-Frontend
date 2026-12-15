@@ -6,7 +6,7 @@ import { getCurrentProfile } from "@/features/rbac/get-current-profile";
 import { canManageFleet } from "@/features/rbac/route-access";
 import { parseDimensions } from "@/features/catalog/dimensions-spec";
 import { listAssets, listCatalog } from "@/features/ops/api/rental-api";
-import { listCategories } from "@/features/ops/api/fleet-admin-api";
+import { getModelSummary, listCategories } from "@/features/ops/api/fleet-admin-api";
 import {
   FleetConsole,
   type FleetAssetRow,
@@ -17,10 +17,11 @@ async function CatalogPage() {
   const profile = await getCurrentProfile();
   const manageFleet = profile ? canManageFleet(profile.role) : false;
 
-  const [catalogRows, assetRows, categories] = await Promise.all([
+  const [catalogRows, assetRows, categories, modelSummary] = await Promise.all([
     listCatalog(),
     listAssets(),
     manageFleet ? listCategories() : Promise.resolve([]),
+    getModelSummary().catch(() => null),
   ]);
   const catalog: FleetCatalogRow[] = catalogRows.map((row) => {
     const { weight, length } = parseDimensions(row.dimensions);
@@ -42,6 +43,7 @@ async function CatalogPage() {
           label: `${c.sku} — ${c.name}`,
         }))}
         categoryRows={categoryRows}
+        modelSummary={modelSummary}
       />
     </Suspense>
   );

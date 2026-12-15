@@ -1,48 +1,54 @@
 "use client";
 
-import { clientPage } from "@/lib/data/client-page";
-import { asNumber } from "@/lib/values";
-import { listWorkOrders } from "@/features/ops/api/maintenance-api";
-import { MaintenanceTable } from "@/features/operations/components/maintenance-table";
+import { clientPage, pageRedirect } from "@/lib/data/client-page";
+import { getCurrentProfile } from "@/features/rbac/get-current-profile";
+import { SIGN_OUT_HREF } from "@/features/super-admin/constants/routes";
+import { listWorkshopWorkOrders } from "@/features/workshop/api/workshop-api";
+import { listSchedules } from "@/features/workshop/api/schedules-api";
+import { can } from "@/features/rbac/access";
+import { hasAction } from "@/features/workshop/components/parts";
+import { loadUnitOptions, workOrderEditRights } from "@/features/workshop/components/work-order-form-dialog";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  MaintenanceBoard,
+  resolveMaintenanceFilter,
+  resolveMaintenanceView,
+} from "@/features/operations/components/maintenance-board";
+import { WINDOWS } from "@/features/workshop/components/maintenance-schedules";
+import { ListPageSkeleton } from "@/features/super-admin/components/common/skeletons";
 
-async function MaintenancePage() {
-  const workOrders = await listWorkOrders();
-  const rows = workOrders
-    .sort((x, y) => (x.due_at ?? "9999").localeCompare(y.due_at ?? "9999"))
-    .map((r) => ({
-      id: r.id,
-      title: r.title,
-      work_type: r.work_type,
-      status: r.status,
-      due_at: r.due_at,
-      estimated_hours: asNumber(r.estimated_hours),
-      parts_cost: asNumber(r.parts_cost),
-      labor_cost: asNumber(r.labor_cost),
-      serial_number: r.asset?.serial_number ?? "—",
-      catalog_name: r.asset ? `${r.asset.sku} ${r.asset.name}` : "—",
-    }));
+async function MaintenancePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; status?: string; type?: string; q?: string; within?: string }>;
+}) {
+  const profile = await getCurrentProfile();
+  if (!profile) pageRedirect(SIGN_OUT_HREF);
+  const sp = await searchParams;
+  const rights = workOrderEditRights(profile.privileges);
+  const [workOrders, schedules, units] = await Promise.all([
+    listWorkshopWorkOrders(),
+    listSchedules(),
+    rights.canCreate ? loadUnitOptions() : Promise.resolve([]),
+  ]);
+  const within = WINDOWS.find((d) => String(d) === sp.within) ?? 30;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Maintenance & service</CardTitle>
-        <CardDescription>
-          Preventive, repair, inspection, and turnaround work orders — core to Point of Rental / Sunbelt shop ops.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <MaintenanceTable rows={rows} />
-      </CardContent>
-    </Card>
+    <MaintenanceBoard
+      view={resolveMaintenanceView(sp.view)}
+      schedules={schedules}
+      within={within}
+      workOrders={workOrders}
+      units={units}
+      filter={resolveMaintenanceFilter(sp.status)}
+      type={sp.type}
+      canViewRepairs={can(profile.privileges, "WORKSHOP_VIEW")}
+      query={sp.q ?? ""}
+      canConfirm={hasAction(profile.privileges, "WORK_ORDER_CONFIRM")}
+      canComplete={hasAction(profile.privileges, "WORK_ORDER_COMPLETE")}
+      {...rights}
+    />
   );
 }
 
 /** Loads in the browser: every backend call goes straight from the browser to the API. */
-export default clientPage(MaintenancePage);
+export default clientPage(MaintenancePage, { fallback: <ListPageSkeleton cols={8} /> });

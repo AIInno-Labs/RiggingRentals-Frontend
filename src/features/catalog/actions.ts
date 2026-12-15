@@ -4,13 +4,12 @@ import { formatCatalogDimensions } from "@/features/catalog/dimensions-spec";
 import { fail, ok, type ActionResult } from "@/lib/actions/result";
 import { requireFleetAdmin, requireProfile } from "@/features/rbac/require-role";
 import { ApiError } from "@/features/super-admin/api/contract";
-import { notAvailable } from "@/features/ops/api/not-available";
 import {
   createInstrument,
   saveCatalogModel,
   saveClient,
 } from "@/features/ops/api/rental-api";
-import { currentCertificateId, saveCertificate } from "@/features/ops/api/fleet-admin-api";
+import { currentCertificate, saveCertificate } from "@/features/ops/api/fleet-admin-api";
 
 function apiFailure<T>(error: unknown): ActionResult<T> | null {
   if (error instanceof ApiError) return fail(error.code, error.message);
@@ -98,43 +97,22 @@ export async function updateAssetCertAction(
     return fail("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid");
   }
   const { id, ...rest } = parsed.data;
-  if (rest.certificate_file_path || rest.certificate_file_name) {
-    // TODO(backend): certificate file upload (e.g. POST /instruments/{id}/certificates/{certId}/file)
-    return notAvailable("Saving the certificate file");
-  }
   try {
     // POST /instruments/{id}/certificates changes only the certificate. (PUT
     // /instruments/{id} re-sends the whole unit and would clear fields the
     // form doesn't know, like yard location and purchase details.)
+    const current = await currentCertificate(id);
     await saveCertificate(id, {
-      id: await currentCertificateId(id),
+      id: current?.id,
       number: rest.certificate_number,
       type: rest.certificate_type,
       expiresOn: rest.certificate_expires_at || rest.next_inspection_at || null,
+      // Keep the linked file unless this call changes it.
+      documentId: rest.certificate_document_id === undefined ? current?.documentId ?? null : rest.certificate_document_id,
     });
     refreshData();
     return ok({ id });
   } catch (error) {
     return apiFailure(error) ?? fail("DB_ERROR", "Could not update the certificate");
   }
-}
-
-export async function getCertificateDownloadUrlAction(
-  assetId: string,
-): Promise<ActionResult<{ url: string; fileName: string }>> {
-  const auth = await requireProfile();
-  if (!auth.success) return auth;
-  if (!assetId) return fail("VALIDATION_ERROR", "Asset id required");
-  // TODO(backend): GET /instruments/{id}/certificates/{certId}/file (signed download link)
-  return notAvailable("Downloading the certificate file");
-}
-
-export async function clearCertificateFileAction(
-  assetId: string,
-): Promise<ActionResult<{ id: string }>> {
-  const auth = await requireFleetAdmin();
-  if (!auth.success) return auth;
-  if (!assetId) return fail("VALIDATION_ERROR", "Asset id required");
-  // TODO(backend): DELETE /instruments/{id}/certificates/{certId}/file
-  return notAvailable("Removing the certificate file");
 }

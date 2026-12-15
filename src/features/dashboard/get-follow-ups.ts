@@ -2,7 +2,7 @@ import { asNumber } from "@/lib/values";
 import { listAssets, listClients } from "@/features/ops/api/rental-api";
 import { listOrders } from "@/features/ops/api/orders-api";
 import { listInvoices } from "@/features/ops/api/billing-api";
-import { listDeliveryTasks } from "@/features/ops/api/logistics-api";
+import { listTrips, type Trip } from "@/features/ops/api/logistics-api";
 
 export type FollowUpItem = {
   id: string;
@@ -24,7 +24,10 @@ export async function getFollowUps(): Promise<FollowUpItem[]> {
     listAssets(),
     listOrders(),
     listInvoices(),
-    listDeliveryTasks(),
+    // Open trips due within the week (overdue and not-yet-timed included).
+    listTrips({ status: "scheduled,en_route", to: new Date(Date.now() + 7 * 86400000).toISOString() }).catch(
+      (): Trip[] => [],
+    ),
   ]);
 
   for (const c of clients.filter((row) => row.on_stop).slice(0, 8)) {
@@ -108,23 +111,19 @@ export async function getFollowUps(): Promise<FollowUpItem[]> {
   }
 
   const upcoming = deliveries
-    .filter((d) => d.status === "scheduled" || d.status === "en_route")
-    .sort((x, y) => (x.scheduled_at ?? "").localeCompare(y.scheduled_at ?? ""))
+    .sort((x, y) => (x.scheduledAt ?? "\uffff").localeCompare(y.scheduledAt ?? "\uffff"))
     .slice(0, 6);
   for (const d of upcoming) {
-    const when = d.scheduled_at ? d.scheduled_at.slice(0, 10) : "unscheduled";
+    const day = d.scheduledAt ? new Date(d.scheduledAt).toLocaleDateString("en-CA") : null;
     items.push({
       id: `del-${d.id}`,
       kind: "delivery",
-      title:
-        d.task_type === "pickup"
-          ? `Run pickup — ${d.order_number || "hire"}`
-          : `Run delivery — ${d.order_number || "hire"}`,
-      detail: `${d.client_name || "Client"} · ${d.status} · ${when}${
+      title: d.type === "pickup" ? `Run pickup — ${d.orderNo || "hire"}` : `Run delivery — ${d.orderNo || "hire"}`,
+      detail: `${d.customerName || "Client"} · ${d.status.replaceAll("_", " ")} · ${day ?? "no time set"}${
         d.address ? ` · ${d.address}` : ""
       }`,
       href: "/logistics",
-      urgency: d.status === "en_route" ? "now" : "soon",
+      urgency: d.status === "en_route" || (day !== null && day <= today) ? "now" : "soon",
     });
   }
 

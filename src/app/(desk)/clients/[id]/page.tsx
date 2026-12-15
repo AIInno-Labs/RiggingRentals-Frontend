@@ -30,6 +30,7 @@ async function ClientDetailPage({ params }: { params: Promise<{ id: string }> })
         jobsite_name: o.jobsite_name,
         purchase_order: o.purchase_order,
         security_deposit: asNumber(o.security_deposit),
+        fully_picked: o.fully_picked,
       }))}
       canDelete={profile?.role === "super_admin"}
     />

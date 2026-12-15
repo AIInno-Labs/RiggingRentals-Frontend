@@ -18,10 +18,14 @@ import { SA_BUTTON } from "@/features/super-admin/components/common/layout-parts
 
 export function OrderDocumentsMenu({
   orderId,
+  workshopOrderId = null,
   showPackingSlip,
   showReturnReceipt = false,
 }: {
+  /** The quote id (desk documents). */
   orderId: string;
+  /** The converted order's id; the workshop slips open on it. Null before conversion. */
+  workshopOrderId?: string | null;
   showPackingSlip: boolean;
   showReturnReceipt?: boolean;
 }) {
@@ -65,23 +69,23 @@ export function OrderDocumentsMenu({
             Hire agreement
           </Link>
         </DropdownMenuItem>
-        {showPackingSlip ? (
+        {showPackingSlip && workshopOrderId ? (
           <>
             <DropdownMenuItem asChild>
-              <Link href={`/workshop/orders/${orderId}/picking-slip`}>
+              <Link href={`/workshop/orders/${workshopOrderId}/picking-slip`}>
                 Picking slip
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href={`/workshop/orders/${orderId}/delivery-docket`}>
+              <Link href={`/workshop/orders/${workshopOrderId}/delivery-docket`}>
                 Delivery docket
               </Link>
             </DropdownMenuItem>
           </>
         ) : null}
-        {showReturnReceipt ? (
+        {showReturnReceipt && workshopOrderId ? (
           <DropdownMenuItem asChild>
-            <Link href={`/workshop/orders/${orderId}/return-receipt`}>
+            <Link href={`/workshop/orders/${workshopOrderId}/return-receipt`}>
               Return receipt
             </Link>
           </DropdownMenuItem>

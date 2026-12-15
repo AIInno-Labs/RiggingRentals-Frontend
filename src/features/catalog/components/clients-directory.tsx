@@ -17,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { NativeSelect } from "@/features/super-admin/components/common/form-parts";
+import { SelectBox } from "@/features/super-admin/components/common/form-parts";
 import {
   DetailList,
   Eyebrow,
@@ -167,7 +167,7 @@ export function ClientsDirectory({
           </label>
           <label className="grid w-full gap-2 sm:w-[240px]">
             <span className="text-sm font-medium text-brand-ink">Payment</span>
-            <NativeSelect
+            <SelectBox
               className="h-11 px-3.5 text-[15px]"
               value={pay}
               onChange={(e) => setPay(e.target.value as PayFilter)}
@@ -175,11 +175,11 @@ export function ClientsDirectory({
               <option value="all">Credit and cash</option>
               <option value="credit">Credit</option>
               <option value="cash">Cash</option>
-            </NativeSelect>
+            </SelectBox>
           </label>
           <label className="grid w-full gap-2 sm:w-[240px]">
             <span className="text-sm font-medium text-brand-ink">Status</span>
-            <NativeSelect
+            <SelectBox
               className="h-11 px-3.5 text-[15px]"
               value={status}
               onChange={(e) => setStatus(e.target.value as StatusFilter)}
@@ -187,7 +187,7 @@ export function ClientsDirectory({
               <option value="all">All accounts</option>
               <option value="active">Active</option>
               <option value="on_stop">On stop</option>
-            </NativeSelect>
+            </SelectBox>
           </label>
         </div>
 

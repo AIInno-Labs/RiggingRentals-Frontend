@@ -75,6 +75,7 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
           minors: [
             { href: "/workshop", label: "Jobs", title: "Dispatch & returns", accessKey: "WORKSHOP_VIEW" },
             { href: "/workshop/repairs", label: "Repairs", title: "Repair bay", accessKey: "WORKSHOP_VIEW" },
+            { href: "/workshop/logistics", label: "Trips", title: "Deliveries & pickups", accessKey: "LOGISTICS_VIEW" },
           ],
         },
       ];
@@ -126,7 +127,7 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
           label: "Yard",
           title: "Availability, logistics, catalog",
           home: "/availability",
-          match: ["/availability", "/logistics", "/catalog"],
+          match: ["/availability", "/logistics", "/catalog", "/kits"],
           minors: [
             {
               href: "/availability",
@@ -141,6 +142,7 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
               accessKey: "LOGISTICS_VIEW",
             },
             { href: "/catalog", label: "Catalog", title: "Fleet & rates", accessKey: "CATALOG_VIEW" },
+            { href: "/kits", label: "Kits", title: "Bundles of models", accessKey: "KITS_VIEW" },
           ],
         },
         {
@@ -177,7 +179,7 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
           home: "/users",
           match: ["/users"],
           minors: [
-            { href: "/users", label: "Users", title: "Staff logins" },
+            { href: "/users", label: "Users", title: "Staff logins and yard staff" },
             { href: "/roles", label: "Roles", title: "Roles & permissions" },
             {
               href: "/parameters",

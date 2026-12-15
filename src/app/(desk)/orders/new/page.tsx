@@ -10,6 +10,7 @@ import {
 } from "@/features/ops/api/rental-api";
 import { listCategories } from "@/features/ops/api/fleet-admin-api";
 import { getOrderDetail } from "@/features/ops/api/orders-api";
+import { listKitsForQuotes } from "@/features/ops/api/kits-api";
 import {
   OrderBuilderForm,
   type OrderBuilderInitial,
@@ -36,12 +37,13 @@ async function NewOrderPage({
 }) {
   const sp = await searchParams;
   const quoteId = sp.quote?.trim() ?? "";
-  const [clients, models, assets, categories, existing] = await Promise.all([
+  const [clients, models, assets, categories, existing, kits] = await Promise.all([
     listClients(),
     listCatalog(),
     listAssets(),
     listCategories().catch(() => []),
     quoteId ? getOrderDetail(quoteId) : Promise.resolve(null),
+    listKitsForQuotes(),
   ]);
   const catalog = models.filter((row) => row.is_active);
 
@@ -113,8 +115,26 @@ async function NewOrderPage({
         pickupRequired: opened.order.pickup_required,
         lines: opened.items.map((item) => ({
           id: item.id,
-          category: item.category ?? "",
+          ...(item.kit_id ? { kit_id: item.kit_id } : {}),
+          category: item.kit_id ? "" : (item.category ?? ""),
           catalog_id: item.catalog_id ?? "",
+          ...(item.kit_id
+            ? {
+                items: item.items.map((row) => ({
+                  model_id: row.model_id,
+                  model_sku: row.model_sku,
+                  model_name: row.model_name,
+                  qty: row.qty,
+                  rate_overridden: row.rate_overridden,
+                  daily_rate: row.daily_rate,
+                  weekly_rate: row.weekly_rate,
+                  monthly_rate: row.monthly_rate,
+                  from_template: row.from_template,
+                  available_units: row.available_units,
+                })),
+                availability_warning: item.availability_warning,
+              }
+            : {}),
           quantity: item.quantity,
           daily_rate: asNumber(item.daily_rate),
           weekly_rate: asNumber(item.weekly_rate),
@@ -139,6 +159,7 @@ async function NewOrderPage({
       defaultClientId={defaultClientId}
       initial={initial}
       clients={clientOpts}
+      kits={kits}
       catalog={(catalog ?? []).map((c) => {
         const row = c as {
           id: string;

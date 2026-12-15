@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { CircleUser, LogOut, Search } from "lucide-react";
@@ -95,6 +95,47 @@ function useWorkshopBadges(
     };
   }, [enabled, version]);
   return badges;
+}
+
+const SIDEBAR_SCROLL_KEY = "rr.sidebar.scrollTop";
+
+/**
+ * Keeps the sidebar menu where the user scrolled it. Moving between sections
+ * (desk → workshop → billing) mounts a new shell, which would start the menu
+ * at the top again; the position is saved per tab and put back on mount, and
+ * again while the menu items finish loading (until the user scrolls).
+ */
+function useKeptSidebarScroll() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const saved = Number(sessionStorage.getItem(SIDEBAR_SCROLL_KEY) ?? 0) || 0;
+    let restoring = saved > 0;
+    const restore = () => {
+      if (restoring && el.scrollTop !== saved) el.scrollTop = saved;
+    };
+    restore();
+    const watch = new MutationObserver(restore);
+    watch.observe(el, { childList: true, subtree: true });
+    const stop = () => {
+      restoring = false;
+      watch.disconnect();
+    };
+    const timer = window.setTimeout(stop, 1500);
+    const save = () => sessionStorage.setItem(SIDEBAR_SCROLL_KEY, String(Math.round(el.scrollTop)));
+    el.addEventListener("scroll", save, { passive: true });
+    el.addEventListener("wheel", stop, { passive: true });
+    el.addEventListener("touchstart", stop, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      watch.disconnect();
+      el.removeEventListener("scroll", save);
+      el.removeEventListener("wheel", stop);
+      el.removeEventListener("touchstart", stop);
+    };
+  }, []);
+  return ref;
 }
 
 function resultHref(result: ApiSearchResult): string {
@@ -246,6 +287,7 @@ export function PortalShell({
   const navBadges = navBadgesProp ?? loadedBadges;
   const showQuote = roleCanCreateQuote(role);
   const pathname = usePathname();
+  const sidebarRef = useKeptSidebarScroll();
   const salesDeskPath =
     pathname.startsWith("/pipeline") ||
     pathname.startsWith("/leads") ||
@@ -264,7 +306,7 @@ export function PortalShell({
           <BrandLogo variant="nav" priority className="h-10! md:h-10!" />
         </Link>
         {/* Menu scrolls on its own; logo and the account block stay in place. */}
-        <div className="sidebar-scroll -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1">
+        <div ref={sidebarRef} className="sidebar-scroll -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1">
           <Suspense fallback={<div className="min-h-32" aria-hidden />}>
             <RoleNav
               role={role}

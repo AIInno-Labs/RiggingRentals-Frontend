@@ -4,7 +4,12 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Search } from "lucide-react";
-import type { OrderStatus } from "@/features/domain/types";
+import {
+  ORDER_STATUSES,
+  orderDisplayStatus,
+  type OrderDisplayStatus,
+  type OrderStatus,
+} from "@/features/domain/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -15,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Segmented } from "@/features/super-admin/components/common/form-parts";
+import { SelectBox } from "@/features/super-admin/components/common/form-parts";
 import {
   PageHeader,
   Panel,
@@ -40,45 +45,41 @@ export type PipelineTableOrder = {
   quote_valid_until?: string | null;
   clients: { company_name: string } | null;
   equipment_label?: string;
+  /** Every serial picked (pre pick orders then read "ready to dispatch"). */
+  fully_picked?: boolean;
 };
 
-export type OrdersTab =
-  "all" | "quotes" | "workshop" | "on_hire" | "returned" | "invoiced";
+/** Status filter: "all" or one order status exactly as the backend sends it. */
+export type OrdersStatusFilter = "all" | OrderStatus;
 
-const TABS: { value: OrdersTab; label: string; statuses: OrderStatus[] }[] = [
-  { value: "all", label: "All", statuses: [] },
-  { value: "quotes", label: "Quotes", statuses: ["draft"] },
-  {
-    value: "workshop",
-    label: "With workshop",
-    statuses: ["confirmed", "pre_pick"],
-  },
-  {
-    value: "on_hire",
-    label: "On hire",
-    statuses: ["dispatched", "off_rent_pending"],
-  },
-  { value: "returned", label: "Returned", statuses: ["returned"] },
-  { value: "invoiced", label: "Invoiced", statuses: ["invoiced"] },
-];
+/** Statuses offered in the Status filter ("All" hides cancelled; "Cancelled" shows them). */
+const FILTER_STATUSES: readonly OrderStatus[] = ORDER_STATUSES;
 
-/** Which tab a `?status=` value from a link belongs to. */
-export function tabForStatus(status: string | undefined): OrdersTab {
-  if (!status) return "all";
-  return (
-    TABS.find((t) => t.statuses.includes(status as OrderStatus))?.value ?? "all"
-  );
+/** A `?status=` value from a link, if it is a real status. */
+export function statusFilterFrom(
+  status: string | undefined,
+): OrdersStatusFilter {
+  return FILTER_STATUSES.includes(status as OrderStatus)
+    ? (status as OrderStatus)
+    : "all";
 }
 
-const STATUS_PILL: Record<OrderStatus, { label: string; tone: Tone }> = {
-  draft: { label: "Quote", tone: "neutral" },
-  confirmed: { label: "With workshop", tone: "ok" },
-  pre_pick: { label: "With workshop", tone: "ok" },
-  dispatched: { label: "On hire", tone: "brand" },
-  off_rent_pending: { label: "Off-rent pending", tone: "warn" },
-  returned: { label: "Returned", tone: "warn" },
-  invoiced: { label: "Invoiced", tone: "neutral" },
-  cancelled: { label: "Cancelled", tone: "bad" },
+/** The status as the backend names it, e.g. "off_rent_pending" → "off rent pending". */
+export function statusLabel(status: string) {
+  return status.replaceAll("_", " ");
+}
+
+const STATUS_TONE: Record<OrderDisplayStatus, Tone> = {
+  draft: "neutral",
+  confirmed: "ok",
+  pre_pick: "warn",
+  ready_to_dispatch: "brand",
+  dispatched: "dark",
+  off_rent_pending: "warn",
+  partially_returned: "warn",
+  returned: "neutral",
+  invoiced: "ok",
+  cancelled: "bad",
 };
 
 const PAGE_SIZE = 10;
@@ -142,12 +143,17 @@ export function hireWindow(startIso: string, endIso: string) {
   return `${sameMonth ? DAY.format(start) : DAY_MONTH.format(start)}–${DAY_MONTH.format(end)}`;
 }
 
-export function OrderStatusPill({ status }: { status: OrderStatus }) {
-  const pill = STATUS_PILL[status] ?? {
-    label: String(status).replaceAll("_", " "),
-    tone: "neutral" as Tone,
-  };
-  return <ToneBadge tone={pill.tone}>{pill.label}</ToneBadge>;
+/**
+ * Order status pill. Pass `fullyPicked` so a pre pick order reads
+ * "ready to dispatch" once every serial is picked.
+ */
+export function OrderStatusPill({ status, fullyPicked = false }: { status: OrderStatus; fullyPicked?: boolean }) {
+  const shown = orderDisplayStatus(status, fullyPicked);
+  return (
+    <ToneBadge tone={STATUS_TONE[shown] ?? "neutral"}>
+      {statusLabel(String(shown))}
+    </ToneBadge>
+  );
 }
 
 /** Orders page: header, status tabs, search, table and paging. */
@@ -159,20 +165,20 @@ export function OrdersWorkspace({
 }: {
   orders: PipelineTableOrder[];
   leadCount: number;
-  initialTab: OrdersTab;
+  initialTab: OrdersStatusFilter;
   initialQuery: string;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<OrdersTab>(initialTab);
+  const [tab, setTab] = useState<OrdersStatusFilter>(initialTab);
   const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState(0);
   const [sortKey, setSortKey] = useState<SortKey>("start_desc");
 
   const visible = useMemo(() => {
-    const statuses = TABS.find((t) => t.value === tab)?.statuses ?? [];
     const q = query.trim().toLowerCase();
     return orders
-      .filter((o) => (statuses.length ? statuses.includes(o.status) : true))
+      // "All" leaves cancelled orders out; pick "Cancelled" in the filter to see them.
+      .filter((o) => (tab === "all" ? o.status !== "cancelled" : o.status === tab))
       .filter((o) =>
         !q
           ? true
@@ -214,24 +220,7 @@ export function OrdersWorkspace({
 
       <Panel>
         <div className="flex flex-wrap items-end gap-4 px-7 pt-7 pb-5">
-          <div className="min-w-0 flex-[1_1_520px]">
-            <Segmented
-              size="lg"
-              ariaLabel="Filter orders by stage"
-              options={TABS.map((t) => ({ value: t.value, label: t.label }))}
-              value={tab}
-              onChange={(v) => {
-                // Quotes have their own page (same link as the sidebar).
-                if (v === "quotes") {
-                  router.push("/pipeline?status=draft");
-                  return;
-                }
-                setTab(v);
-                setPage(0);
-              }}
-            />
-          </div>
-          <label className="grid w-full gap-2 sm:w-[360px]">
+          <label className="grid min-w-0 flex-[1_1_320px] gap-2">
             <span className="text-sm font-medium text-brand-ink">Search</span>
             <span className="relative">
               <Search
@@ -248,6 +237,24 @@ export function OrdersWorkspace({
                 className="h-11 rounded-lg bg-white pl-10 text-[15px]"
               />
             </span>
+          </label>
+          <label className="grid w-full gap-2 sm:w-[240px]">
+            <span className="text-sm font-medium text-brand-ink">Status</span>
+            <SelectBox
+              className="h-11 px-3.5 text-[15px]"
+              value={tab}
+              onChange={(e) => {
+                setTab(e.target.value as OrdersStatusFilter);
+                setPage(0);
+              }}
+            >
+              <option value="all">All statuses</option>
+              {FILTER_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {statusLabel(s)}
+                </option>
+              ))}
+            </SelectBox>
           </label>
         </div>
 
@@ -317,7 +324,7 @@ export function OrdersWorkspace({
                       )}
                     </TableCell>
                     <TableCell>
-                      <OrderStatusPill status={o.status} />
+                      <OrderStatusPill status={o.status} fullyPicked={o.fully_picked} />
                     </TableCell>
                   </ClickableRow>
                 ))

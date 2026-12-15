@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   useTransition,
@@ -30,8 +32,17 @@ import {
   parseEmailLead,
   type LeadParseCatalogItem,
 } from "@/features/leads/parse-email-lead";
+import {
+  createClientContact,
+  listClientContacts,
+  searchClients,
+  setPrimaryClientContact,
+  type ApiContactRow,
+} from "@/features/ops/api/rental-api";
+import { AU_PHONE_HINT, isAustralianPhone } from "@/lib/phone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectBox } from "@/components/ui/select-box";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -252,7 +263,7 @@ export function LeadsWorkspace({
       )}
 
       <Dialog open={!wide && logOpen} onOpenChange={setLogOpen}>
-        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-2xl border-zinc-200 p-0 shadow-[0_24px_64px_rgba(17,17,17,0.18)] sm:max-w-[640px]">
+        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-clip rounded-2xl border-zinc-200 p-0 shadow-[0_24px_64px_rgba(17,17,17,0.18)] sm:max-w-[640px]">
           <DialogHeader className="gap-1.5 border-b border-zinc-200 px-7 pt-6 pr-14 pb-5 text-left">
             <span
               aria-hidden
@@ -302,6 +313,84 @@ function useLeadForm({
   const [matched, setMatched] = useState<ClientMatch | null>(null);
   const [suggestions, setSuggestions] = useState<ClientMatch[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchSeq = useRef(0);
+
+  // Contact picker: only relevant once a company is matched to a real customer.
+  const [contacts, setContacts] = useState<ApiContactRow[]>([]);
+  const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
+  const [addingContact, setAddingContact] = useState(false);
+  const [newContact, setNewContact] = useState({ name: "", email: "", phone: "", position: "", primary: false });
+  const contactLoadSeq = useRef(0);
+
+  function applyContact(contact: ApiContactRow) {
+    setSelectedContactId(contact.id);
+    setForm((prev) => ({
+      ...prev,
+      contact_name: contact.name,
+      email: contact.email || prev.email,
+      phone: contact.phone || prev.phone,
+    }));
+  }
+
+  function selectContact(contactId: string) {
+    const contact = contacts.find((c) => c.id === contactId);
+    if (contact) applyContact(contact);
+  }
+
+  useEffect(() => {
+    if (!matched) {
+      setContacts([]);
+      setSelectedContactId(null);
+      setAddingContact(false);
+      return;
+    }
+    const seq = ++contactLoadSeq.current;
+    listClientContacts(matched.id).then((rows) => {
+      if (seq !== contactLoadSeq.current) return; // a newer match superseded this fetch
+      setContacts(rows);
+      const primary = rows.find((c) => c.primary) ?? rows[0] ?? null;
+      if (primary) applyContact(primary);
+      else setSelectedContactId(null);
+    });
+  }, [matched]);
+
+  function startAddContact() {
+    setNewContact({ name: "", email: "", phone: "", position: "", primary: contacts.length === 0 });
+    setAddingContact(true);
+  }
+
+  function cancelAddContact() {
+    setAddingContact(false);
+  }
+
+  async function saveNewContact() {
+    if (!matched || !newContact.name.trim()) return;
+    const saved = await createClientContact(matched.id, {
+      name: newContact.name,
+      email: newContact.email,
+      phone: newContact.phone,
+      position: newContact.position,
+      primary: newContact.primary,
+    });
+    const demoted = saved.primary ? contacts.map((c) => ({ ...c, primary: false })) : contacts;
+    setContacts(
+      [...demoted, saved].sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name)),
+    );
+    applyContact(saved);
+    setAddingContact(false);
+  }
+
+  /** Explicit, separate from picking a contact for this enquiry — promotes it on the customer itself. */
+  async function makePrimary(contactId: string) {
+    if (!matched) return;
+    const saved = await setPrimaryClientContact(matched.id, contactId);
+    setContacts((prev) =>
+      prev
+        .map((c) => (c.id === saved.id ? saved : { ...c, primary: false }))
+        .sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name)),
+    );
+  }
 
   function setField<K extends keyof LeadFormState>(
     key: K,
@@ -320,23 +409,46 @@ function useLeadForm({
     const phoneDigits = digits(partial.phone ?? "");
     if (!company && !email && phoneDigits.length < 4) {
       setSuggestions([]);
+      if (searchTimer.current) clearTimeout(searchTimer.current);
       return;
     }
-    const hits = clients
-      .filter((c) => {
-        if (email && c.email.toLowerCase() === email) return true;
-        if (phoneDigits.length >= 4 && digits(c.phone).includes(phoneDigits))
-          return true;
-        if (
-          company.length >= 2 &&
-          (c.company_name.toLowerCase().includes(company) ||
-            companySimilarity(company, c.company_name) >= 0.84)
-        )
-          return true;
-        return false;
-      })
-      .slice(0, 6);
-    setSuggestions(hits);
+    const localHits = clients.filter((c) => {
+      if (email && c.email.toLowerCase() === email) return true;
+      if (phoneDigits.length >= 4 && digits(c.phone).includes(phoneDigits))
+        return true;
+      if (
+        company.length >= 2 &&
+        (c.company_name.toLowerCase().includes(company) ||
+          companySimilarity(company, c.company_name) >= 0.84)
+      )
+        return true;
+      return false;
+    });
+    setSuggestions(localHits.slice(0, 6));
+
+    // Debounced server-side search by company name — catches matches outside
+    // the preloaded client list (e.g. once it's paginated/filtered server-side).
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    if (company.length < 2) return;
+    const seq = ++searchSeq.current;
+    searchTimer.current = setTimeout(() => {
+      searchClients(company).then((hits) => {
+        if (seq !== searchSeq.current) return; // a newer keystroke superseded this search
+        const byId = new Map(localHits.map((c) => [c.id, c]));
+        for (const hit of hits) {
+          if (byId.has(hit.id)) continue;
+          byId.set(hit.id, {
+            id: hit.id,
+            company_name: hit.company_name,
+            contact_name: hit.contact_name,
+            email: hit.email,
+            phone: hit.phone,
+            order_count: clients.find((c) => c.id === hit.id)?.order_count ?? 0,
+          });
+        }
+        setSuggestions(Array.from(byId.values()).slice(0, 6));
+      });
+    }, 250);
   }
 
   function applyMatch(c: ClientMatch) {
@@ -394,6 +506,11 @@ function useLeadForm({
       document.getElementById(COMPANY_INPUT_ID)?.focus();
       return;
     }
+    if (form.phone.trim() && !isAustralianPhone(form.phone)) {
+      setError(AU_PHONE_HINT);
+      document.getElementById("lead-phone")?.focus();
+      return;
+    }
     start(async () => {
       const result = await createLeadAction({
         source: form.source,
@@ -405,6 +522,7 @@ function useLeadForm({
         estimate_notes: form.estimate_notes,
         estimated_value: Number(form.estimated_value || 0),
         status: "qualified",
+        customer_id: matched?.id,
       });
       if (!result.success) {
         setError(result.error.message);
@@ -430,6 +548,16 @@ function useLeadForm({
     applyMatch,
     applyEmailPaste,
     submit,
+    contacts,
+    selectedContactId,
+    selectContact,
+    addingContact,
+    newContact,
+    setNewContact,
+    startAddContact,
+    cancelAddContact,
+    saveNewContact,
+    makePrimary,
   };
 }
 
@@ -454,7 +582,18 @@ function LeadFormBody({
     findMatches,
     applyMatch,
     submit,
+    contacts,
+    selectedContactId,
+    selectContact,
+    addingContact,
+    newContact,
+    setNewContact,
+    startAddContact,
+    cancelAddContact,
+    saveNewContact,
+    makePrimary,
   } = lead;
+  const NEW_CONTACT = "__new__";
   return (
     <form
       noValidate
@@ -529,13 +668,58 @@ function LeadFormBody({
             </ul>
           ) : null}
         </Field>
-        <Field label="Contact" htmlFor="lead-contact">
-          <Input
-            id="lead-contact"
-            className={INPUT}
-            value={form.contact_name}
-            onChange={(e) => setField("contact_name", e.target.value)}
-          />
+        <Field
+          label="Contact"
+          htmlFor="lead-contact"
+          hint={
+            matched && contacts.length > 0
+              ? "Primary contact shown by default — pick another or add new"
+              : undefined
+          }
+        >
+          {matched ? (
+            <div className="space-y-1.5">
+              <SelectBox
+                id="lead-contact"
+                className={INPUT}
+                value={addingContact ? NEW_CONTACT : (selectedContactId ?? "")}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (value === NEW_CONTACT) startAddContact();
+                  else selectContact(value);
+                }}
+              >
+                {contacts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                    {c.primary ? " (primary)" : ""}
+                    {c.position ? ` — ${c.position}` : ""}
+                  </option>
+                ))}
+                <option value={NEW_CONTACT}>+ Add new contact</option>
+              </SelectBox>
+              {(() => {
+                const selected = contacts.find((c) => c.id === selectedContactId);
+                if (!selected || selected.primary) return null;
+                return (
+                  <button
+                    type="button"
+                    className="brand-link text-xs"
+                    onClick={() => makePrimary(selected.id)}
+                  >
+                    Make {selected.name} the primary contact
+                  </button>
+                );
+              })()}
+            </div>
+          ) : (
+            <Input
+              id="lead-contact"
+              className={INPUT}
+              value={form.contact_name}
+              onChange={(e) => setField("contact_name", e.target.value)}
+            />
+          )}
         </Field>
         <Field label="Email" htmlFor="lead-email">
           <Input
@@ -554,9 +738,20 @@ function LeadFormBody({
             }}
           />
         </Field>
-        <Field label="Phone" htmlFor="lead-phone">
+        <Field
+          label="Phone"
+          htmlFor="lead-phone"
+          hint={
+            form.phone.trim() && !isAustralianPhone(form.phone) ? (
+              <span className="text-[#b42318]">{AU_PHONE_HINT}</span>
+            ) : undefined
+          }
+        >
           <Input
             id="lead-phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
             className={INPUT}
             value={form.phone}
             onChange={(e) => {
@@ -602,6 +797,70 @@ function LeadFormBody({
             ? ` · ${matched.order_count} order${matched.order_count === 1 ? "" : "s"}`
             : " · no orders yet"}
         </Note>
+      ) : null}
+
+      {addingContact ? (
+        <div className="mb-5 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+          <p className="mb-3 text-sm font-semibold text-brand-ink">New contact</p>
+          <div className="grid gap-x-4 gap-y-3 @md:grid-cols-2">
+            <Field label="Name" htmlFor="new-contact-name" required>
+              <Input
+                id="new-contact-name"
+                className={INPUT}
+                autoFocus
+                value={newContact.name}
+                onChange={(e) => setNewContact((prev) => ({ ...prev, name: e.target.value }))}
+              />
+            </Field>
+            <Field label="Position" htmlFor="new-contact-position">
+              <Input
+                id="new-contact-position"
+                className={INPUT}
+                value={newContact.position}
+                onChange={(e) => setNewContact((prev) => ({ ...prev, position: e.target.value }))}
+              />
+            </Field>
+            <Field label="Email" htmlFor="new-contact-email">
+              <Input
+                id="new-contact-email"
+                type="email"
+                className={INPUT}
+                value={newContact.email}
+                onChange={(e) => setNewContact((prev) => ({ ...prev, email: e.target.value }))}
+              />
+            </Field>
+            <Field label="Phone" htmlFor="new-contact-phone">
+              <Input
+                id="new-contact-phone"
+                type="tel"
+                className={INPUT}
+                value={newContact.phone}
+                onChange={(e) => setNewContact((prev) => ({ ...prev, phone: e.target.value }))}
+              />
+            </Field>
+          </div>
+          <label className="mt-3 flex items-center gap-2 text-sm text-brand-ink">
+            <input
+              type="checkbox"
+              checked={newContact.primary}
+              onChange={(e) => setNewContact((prev) => ({ ...prev, primary: e.target.checked }))}
+            />
+            Make this the primary contact
+          </label>
+          <div className="mt-3 flex justify-end gap-2">
+            <Button type="button" variant="outline" className={SA_BUTTON.outline} onClick={cancelAddContact}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className={SA_BUTTON.dark}
+              disabled={!newContact.name.trim()}
+              onClick={saveNewContact}
+            >
+              Add contact
+            </Button>
+          </div>
+        </div>
       ) : null}
 
       <div className="grid gap-x-4 @2xl:grid-cols-2">

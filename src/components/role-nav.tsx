@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
+  Boxes,
   CalendarDays,
   CircleUser,
   ClipboardCheck,
@@ -36,6 +37,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "/availability": CalendarDays,
   "/logistics": Truck,
   "/catalog": Package,
+  "/kits": Boxes,
   "/workshop": ClipboardCheck,
   "/workshop/repairs": Wrench,
   "/maintenance": Hammer,
