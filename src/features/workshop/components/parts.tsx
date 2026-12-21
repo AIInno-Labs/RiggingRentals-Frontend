@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition, type ReactNode } from "react";
-import { Camera, Check, X } from "lucide-react";
+import { Boxes, Camera, Check, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/features/super-admin/api/contract";
 import { refreshData } from "@/lib/data/refresh";
@@ -9,7 +9,8 @@ import { Spinner } from "@/components/spinner";
 import { statusLabel } from "@/components/status-pill";
 import { orderDisplayStatus } from "@/features/domain/types";
 import { cn } from "@/lib/utils";
-import type { Order } from "@/features/workshop/api/workshop-api";
+import { formatTimeAu, fromPerthInput, toPerthInput } from "@/lib/format-date";
+import type { KitReturnStatus, Order, OrderLine } from "@/features/workshop/api/workshop-api";
 
 /* ---------- running a backend call from a button ---------- */
 
@@ -66,12 +67,12 @@ export function shortDate(value: string | null | undefined): string {
   return d.toLocaleDateString("en-AU", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
-/** "2 Dec 14:10". */
+/** "2 Dec 2:10 pm" (AWST). */
 export function shortDateTime(value: string | null | undefined): string {
   if (!value) return "—";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "—";
-  return `${shortDate(value)} ${d.toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+  return `${shortDate(value)} ${formatTimeAu(d)}`;
 }
 
 /** Whole days since `from` (0 = today); null when unknown. */
@@ -109,17 +110,14 @@ export function parseNumber(raw: string): number | null {
   return Number(text);
 }
 
-/** Local "yyyy-MM-ddTHH:mm" for a datetime-local box. */
+/** Perth (AWST) "yyyy-MM-ddTHH:mm" for a date-and-time box, whatever the computer's own time zone. */
 export function toLocalInput(date: Date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return toPerthInput(date);
 }
 
-/** datetime-local value → ISO with the browser's offset; blank → null. */
+/** Date-and-time box value, read as Perth time (AWST) → ISO; blank → null. */
 export function fromLocalInput(value: string): string | null {
-  if (!value) return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  return fromPerthInput(value);
 }
 
 /* ---------- order facts ---------- */
@@ -139,6 +137,125 @@ export function fullyPicked(order: Order): boolean {
 /** Status the pill shows: pre pick orders read "ready to dispatch" once every serial is picked. */
 export function shownStatus(order: Order): string {
   return orderDisplayStatus(order.status, fullyPicked(order));
+}
+
+/* ---------- kits ---------- */
+
+/** Lines that came from one kit on the quote (or the loose items, kitName null). */
+export type LineGroup = { key: string; kitName: string | null; lines: OrderLine[] };
+
+/** Order lines grouped by the kit they came from: kits first, then loose items. */
+export function groupLinesByKit(lines: OrderLine[]): LineGroup[] {
+  const kits = new Map<string, LineGroup>();
+  const loose: OrderLine[] = [];
+  for (const line of lines) {
+    if (!line.customKitId) {
+      loose.push(line);
+      continue;
+    }
+    const group = kits.get(line.customKitId) ?? { key: line.customKitId, kitName: line.kitName || "Kit", lines: [] };
+    group.lines.push(line);
+    kits.set(line.customKitId, group);
+  }
+  const groups = [...kits.values()];
+  if (loose.length) groups.push({ key: "loose", kitName: null, lines: loose });
+  return groups;
+}
+
+/** Names of the kits on this order, one per kit (two of the same kit show twice). */
+export function orderKitNames(order: Pick<Order, "lines">): string[] {
+  return groupLinesByKit(order.lines)
+    .filter((group) => group.kitName !== null)
+    .map((group) => group.kitName as string);
+}
+
+/** "Kit · Crane lifting kit", or "2 kits", so a kit job stands out. Nothing for an order without kits. */
+export function KitBadge({
+  names,
+  className,
+  compact = false,
+}: {
+  names: string[];
+  className?: string;
+  /** Just "Kit" / "2 kits" (table rows); the names show on hover. */
+  compact?: boolean;
+}) {
+  if (names.length === 0) return null;
+  const text = names.length === 1 ? (compact ? "Kit" : `Kit · ${names[0]}`) : `${names.length} kits`;
+  return (
+    <span
+      title={names.join(", ")}
+      className={cn(
+        "inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-brand-ink/15 bg-brand px-2.5 text-[12px] font-semibold text-brand-ink",
+        className,
+      )}
+    >
+      <Boxes aria-hidden className="size-3.5 shrink-0" />
+      <span className="truncate">{text}</span>
+    </span>
+  );
+}
+
+/**
+ * The order's lines with each kit's items boxed together under the kit's name,
+ * then "Other items". An order without kits shows its lines as before.
+ */
+export function LineGroups({
+  lines,
+  kitStatus,
+  renderLine,
+}: {
+  lines: OrderLine[];
+  /** Return progress per kit; shown in each kit's heading when given. */
+  kitStatus?: KitReturnStatus[];
+  renderLine: (line: OrderLine) => ReactNode;
+}) {
+  const groups = groupLinesByKit(lines);
+  if (!groups.some((group) => group.kitName !== null)) {
+    return <div className="space-y-3">{lines.map(renderLine)}</div>;
+  }
+  return (
+    <div className="space-y-4">
+      {groups.map((group) => {
+        if (group.kitName === null) {
+          return (
+            <div key={group.key}>
+              <p className="mb-2 text-[12px] font-semibold tracking-[0.14em] text-zinc-500 uppercase">Other items</p>
+              <div className="space-y-3">{group.lines.map(renderLine)}</div>
+            </div>
+          );
+        }
+        const units = group.lines.reduce((sum, line) => sum + (line.qty ?? 0), 0);
+        const status = kitStatus?.find((row) => row.customKitId === group.key);
+        return (
+          <section key={group.key} className="rounded-2xl border-2 border-brand/70 bg-[#fffdf0] p-3">
+            <header className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+              <p className="flex min-w-0 items-center gap-2 text-[15px] font-semibold text-brand-ink">
+                <span className="inline-flex h-6 items-center gap-1 rounded-full bg-brand px-2 text-[11.5px] font-semibold tracking-wide uppercase">
+                  <Boxes aria-hidden className="size-3.5" /> Kit
+                </span>
+                <span className="truncate">{group.kitName}</span>
+              </p>
+              <p className="text-[13px] text-zinc-600 tabular-nums">
+                {group.lines.length} {group.lines.length === 1 ? "item" : "items"} · {units} {units === 1 ? "unit" : "units"}
+                {status ? (
+                  <span
+                    className={cn(
+                      "ml-2 font-semibold",
+                      status.returnedUnits >= status.totalUnits ? "text-emerald-700" : "text-brand-ink",
+                    )}
+                  >
+                    · {status.returnedUnits} of {status.totalUnits} back
+                  </span>
+                ) : null}
+              </p>
+            </header>
+            <div className="space-y-2.5">{group.lines.map(renderLine)}</div>
+          </section>
+        );
+      })}
+    </div>
+  );
 }
 
 export const PICK_STATUSES = ["confirmed", "pre_pick"];

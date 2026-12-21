@@ -346,7 +346,7 @@ export function OpsCommandCenter({
     <div>
       <PageHeader
         eyebrow={`Today · ${today}`}
-        title="Command center"
+        title="Dashboard"
         description="See blockers first. Trends below help you decide where to push."
         actions={quickLinks.map(([href, label]) => (
           <Button key={href} asChild variant="outline" className={SA_BUTTON.outline}>
@@ -371,7 +371,7 @@ export function OpsCommandCenter({
           tone={pulse.criticalBlockers > 0 ? "alert" : "default"}
         />
         <KpiTile
-          label="Shop stuck 7d+"
+          label="Workshop stuck 7d+"
           value={String(pulse.shopStuck7d)}
           hint="Repair bay over a week"
           href="/workshop/repairs?aging=7d"
@@ -385,9 +385,9 @@ export function OpsCommandCenter({
           tone={pulse.arAtRisk > 0 ? "alert" : "default"}
         />
         <KpiTile
-          label="Fleet on hire"
+          label="Equipment on hire"
           value={`${pulse.utilizationPct}%`}
-          hint={`${pulse.fleetOnHire} of ${pulse.totalAssets} out · ${pulse.available} free`}
+          hint={`${pulse.fleetOnHire} of ${pulse.totalAssets} out · ${pulse.available} available`}
           href="/catalog?status=on_hire"
         />
         <KpiTile label="Orders open" value={String(pulse.pipelineOpen)} hint="Draft quotes + returned to invoice" href="/pipeline" />
@@ -399,7 +399,7 @@ export function OpsCommandCenter({
 
         <DashCard
           title="Hire pressure"
-          subtitle={`Peak booked vs yard capacity · next 14 days${pressureShort ? ` · ${pressureShort} short` : ""}`}
+          subtitle={`Peak booked vs stock · next 14 days${pressureShort ? ` · ${pressureShort} short` : ""}`}
           href={pressureHref}
           linkLabel="Availability"
         >
@@ -411,7 +411,7 @@ export function OpsCommandCenter({
                 <thead>
                   <tr className="border-b border-zinc-200">
                     <th className={TH}>Model</th>
-                    <th className={cn(TH, "text-right")}>Fleet</th>
+                    <th className={cn(TH, "text-right")}>Equipment</th>
                     <th className={cn(TH, "text-right")}>Capacity</th>
                     <th className={cn(TH, "text-right")}>Peak</th>
                     <th className={cn(TH, "text-right")}>Short</th>
@@ -468,7 +468,7 @@ export function OpsCommandCenter({
                 <thead>
                   <tr className="border-b border-zinc-200">
                     <th className={TH}>Order</th>
-                    <th className={TH}>Client</th>
+                    <th className={TH}>Customer</th>
                     <th className={TH}>Site</th>
                     <th className={TH}>Status</th>
                   </tr>
@@ -496,10 +496,10 @@ export function OpsCommandCenter({
       </div>
 
       {/* ---- Insights ---- */}
-      <SectionHeading title="Insights" subtitle="Fleet, cash, demand and the workshop. Click any card to act on it." />
+      <SectionHeading title="Insights" subtitle="Equipment, cash, demand and the workshop. Click any card to act on it." />
 
       <div className="grid items-start gap-6 xl:grid-cols-2">
-        <DashCard title="Fleet composition" subtitle={`${pulse.totalAssets} active assets by status`} href="/catalog" linkLabel="Catalog">
+        <DashCard title="Equipment mix" subtitle={`${pulse.totalAssets} active assets by status`} href="/catalog" linkLabel="Catalogue">
           <DonutChart slices={fleetDonut} hrefByKey={FLEET_HREF} totalLabel="assets" />
         </DashCard>
 
@@ -560,9 +560,9 @@ export function OpsCommandCenter({
 
         <DashCard
           title="Revenue by equipment"
-          subtitle={`Approved rental lines · 90 days · ${money(equipmentRevenue)}`}
+          subtitle={`Approved hire lines · 90 days · ${money(equipmentRevenue)}`}
           href="/catalog"
-          linkLabel="Catalog"
+          linkLabel="Catalogue"
         >
           <RankedBarList
             items={analytics.revenueByCategory.slice(0, 8).map((c, i) => ({
@@ -572,11 +572,11 @@ export function OpsCommandCenter({
               valueLabel: money(c.size),
               href: "/catalog",
             }))}
-            emptyMessage="No rental revenue in the last 90 days"
+            emptyMessage="No hire revenue in the last 90 days"
           />
         </DashCard>
 
-        <DashCard title="High-demand equipment" subtitle="Hire days · last 90 days" href="/catalog" linkLabel="Catalog">
+        <DashCard title="High-demand equipment" subtitle="Hire days · last 90 days" href="/catalog" linkLabel="Catalogue">
           {analytics.topEquipment.length === 0 ? (
             <EmptyState>No dispatches in the last 90 days.</EmptyState>
           ) : (
@@ -611,7 +611,7 @@ export function OpsCommandCenter({
         </DashCard>
 
         <DashCard
-          title="Shop aging"
+          title="Workshop ageing"
           subtitle={`Open work orders by week raised · ${shopTotal} open`}
           href="/workshop/repairs"
           linkLabel="Repair bay"
@@ -633,7 +633,7 @@ export function OpsCommandCenter({
 
         <DashCard title="Stuck in workshop" subtitle="Oldest items waiting first" href="/workshop/repairs" linkLabel="Repair bay">
           {analytics.shopAgingRows.length === 0 ? (
-            <EmptyState>Shop clear. Nothing is waiting.</EmptyState>
+            <EmptyState>Workshop clear. Nothing is waiting.</EmptyState>
           ) : (
             <>
               <ul className="divide-y divide-zinc-200 border-t border-zinc-200">
@@ -670,7 +670,7 @@ export function OpsCommandCenter({
 
         <DashCard
           title="Demand vs downtime"
-          subtitle="Each dot is an equipment type · hire demand vs shop load"
+          subtitle="Each dot is an equipment type · hire demand vs workshop load"
           href="/workshop/repairs"
           linkLabel="Repair bay"
           className="xl:col-span-2"
@@ -711,7 +711,7 @@ export function OpsCommandCenter({
       </div>
 
       {/* ---- Team (loads on its own, last on the page) ---- */}
-      <SectionHeading title="Team" subtitle="Who can sign in to your organization and which roles they use." />
+      <SectionHeading title="Team" subtitle="Who can sign in to your organisation and which roles they use." />
       <TeamCard currentUserId={currentUserId} />
     </div>
   );

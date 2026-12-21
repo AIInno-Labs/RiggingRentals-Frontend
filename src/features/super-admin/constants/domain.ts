@@ -42,12 +42,12 @@ export const PRIVILEGE_TYPE_ORDER: PrivilegeType[] = ["MENU", "ACTION", "FIELD"]
 /** Email sections, in display order. */
 export const EMAIL_GROUPS: { id: EmailGroupId; title: string; subtitle: string }[] = [
   { id: "sales", title: "Sales", subtitle: "Sent to customers" },
-  { id: "logistics", title: "Yard & logistics", subtitle: "Sent to customers" },
+  { id: "logistics", title: "Operations & logistics", subtitle: "Sent to customers" },
   { id: "finance", title: "Finance", subtitle: "Sent to customers" },
   {
     id: "compliance",
-    title: "Fleet & compliance",
-    subtitle: "Sent to the organization's Admin, so lifting gear is re-certified before it's needed for dispatch",
+    title: "Equipment & compliance",
+    subtitle: "Sent to the organisation's Admin, so lifting gear is re-certified before it's needed for dispatch",
   },
 ];
 
@@ -64,8 +64,8 @@ export const EMAIL_RECIPIENT_LABELS: Record<EmailRecipient, string> = {
   customer: "Customer contact",
   accounts: "Customer accounts email",
   rep: "Sales rep on the order",
-  orgAdmin: "Organization Admin",
-  orgAccounts: "Organization accounts inbox",
+  orgAdmin: "Organisation Admin",
+  orgAccounts: "Organisation accounts inbox",
 };
 
 /** Fields staff can insert into an email; filled in when the email is sent. */

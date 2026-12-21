@@ -26,7 +26,7 @@ export function OrganizationsTable({
 }: {
   organizations: OrganizationSummary[];
   total: number;
-  /** Set when arriving from the header's "Add organization" button. */
+  /** Set when arriving from the header's "Add organisation" button. */
   openCreateOnLoad: boolean;
   /** Current URL filters (the page already applied them). */
   filters?: OrganizationFilters;

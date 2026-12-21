@@ -11,7 +11,8 @@ import { AcceptanceProofUploader } from "@/features/orders/components/acceptance
 import { FormDialog } from "@/features/super-admin/components/common/overlays";
 import { Field } from "@/features/super-admin/components/common/form-parts";
 import { Note } from "@/features/super-admin/components/common/layout-parts";
-import { formatDateTimeAu } from "@/lib/format-date";
+import { APP_TIME_ZONE_LABEL, formatDateTimeAu } from "@/lib/format-date";
+import { refreshData } from "@/lib/data/refresh";
 
 type Props = {
   open: boolean;
@@ -75,6 +76,9 @@ export function ConfirmHireDialog({
       }
       toast.success(`${orderNumber} confirmed and sent to the workshop`);
       onOpenChange(false);
+      // Pages load in the browser: router.refresh() alone doesn't reload them, so the
+      // quote would still show as a quote until a manual reload.
+      refreshData();
       onConfirmed?.();
     });
   }
@@ -84,7 +88,7 @@ export function ConfirmHireDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={`Confirm ${orderNumber}`}
-      subtitle="Record the hire T&Cs acceptance, then lock the stock for the yard."
+      subtitle="Record the hire T&Cs acceptance, then lock the stock for this hire."
       error={error}
       pending={pending}
       submitLabel="Confirm & send to workshop"
@@ -97,7 +101,7 @@ export function ConfirmHireDialog({
             <p className="font-semibold text-emerald-900">Hire T&amp;Cs already accepted</p>
             <p className="mt-0.5 text-sm text-emerald-800/80">
               {acceptedBy || "Customer"}
-              {acceptedAt ? ` · ${formatDateTimeAu(acceptedAt)}` : ""}
+              {acceptedAt ? ` · ${formatDateTimeAu(acceptedAt)} ${APP_TIME_ZONE_LABEL}` : ""}
             </p>
           </div>
         </div>

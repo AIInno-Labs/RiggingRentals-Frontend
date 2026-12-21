@@ -28,7 +28,7 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
         {
           id: "sales",
           label: "Sales",
-          title: "Quotes, enquiries, and clients",
+          title: "Quotes, enquiries, and customers",
           home: "/",
           match: [
             "/",
@@ -57,8 +57,8 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
             { href: "/clients", label: "Customers", title: "Accounts", accessKey: "CLIENTS_VIEW" },
             {
               href: "/availability",
-              label: "Fleet",
-              title: "Yard availability & rates",
+              label: "Equipment",
+              title: "Availability & rates",
               accessKey: "AVAILABILITY_VIEW",
             },
           ],
@@ -75,7 +75,7 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
           minors: [
             { href: "/workshop", label: "Jobs", title: "Dispatch & returns", accessKey: "WORKSHOP_VIEW" },
             { href: "/workshop/repairs", label: "Repairs", title: "Repair bay", accessKey: "WORKSHOP_VIEW" },
-            { href: "/workshop/logistics", label: "Trips", title: "Deliveries & pickups", accessKey: "LOGISTICS_VIEW" },
+            { href: "/workshop/logistics", label: "Trips", title: "Deliveries & collections", accessKey: "LOGISTICS_VIEW" },
           ],
         },
       ];
@@ -97,7 +97,7 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
         {
           id: "sales",
           label: "Sales",
-          title: "Enquiries, quotes, clients",
+          title: "Enquiries, quotes, customers",
           home: "/pipeline",
           match: [
             "/leads",
@@ -124,24 +124,24 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
         },
         {
           id: "yard",
-          label: "Yard",
-          title: "Availability, logistics, catalog",
+          label: "Operations",
+          title: "Availability, logistics, catalogue",
           home: "/availability",
           match: ["/availability", "/logistics", "/catalog", "/kits"],
           minors: [
             {
               href: "/availability",
               label: "Availability",
-              title: "Hire-window grid",
+              title: "Hire period grid",
               accessKey: "AVAILABILITY_VIEW",
             },
             {
               href: "/logistics",
               label: "Logistics",
-              title: "Deliveries & pickups",
+              title: "Deliveries & collections",
               accessKey: "LOGISTICS_VIEW",
             },
-            { href: "/catalog", label: "Catalog", title: "Fleet & rates", accessKey: "CATALOG_VIEW" },
+            { href: "/catalog", label: "Catalogue", title: "Equipment & rates", accessKey: "CATALOG_VIEW" },
             { href: "/kits", label: "Kits", title: "Bundles of models", accessKey: "KITS_VIEW" },
           ],
         },
@@ -174,17 +174,17 @@ export function majorModulesForRole(role: AppRole): MajorModule[] {
         },
         {
           id: "organization",
-          label: "Organization",
+          label: "Organisation",
           title: "Users, roles, settings",
           home: "/users",
           match: ["/users"],
           minors: [
-            { href: "/users", label: "Users", title: "Staff logins and yard staff" },
+            { href: "/users", label: "Users", title: "Staff logins and operations staff" },
             { href: "/roles", label: "Roles", title: "Roles & permissions" },
             {
               href: "/parameters",
-              label: "Parameters",
-              title: "Organization settings",
+              label: "Settings",
+              title: "Organisation settings",
             },
           ],
         },
@@ -293,8 +293,32 @@ export function portalTitleForRole(role: AppRole): string {
     case "finance":
       return "Finance desk";
     case "super_admin":
-      return "Yard control";
+      return "Dashboard";
   }
+}
+
+/** Pages that aren't in the sidebar, by path prefix (longest first). */
+const OTHER_PAGE_TITLES: [string, string][] = [
+  ["/orders/new", "New quote"],
+  ["/orders", "Orders"],
+  ["/workshop/orders", "Jobs"],
+  ["/billing/invoices", "Invoices"],
+  ["/profile", "Profile"],
+];
+
+/**
+ * Top-bar title: the name of the page the user is on (as the sidebar calls
+ * it), "Dashboard" on the home page. The logo already says which system it is.
+ */
+export function pageTitleForPath(role: AppRole, pathname: string, search = ""): string {
+  if (pathname === "/") return "Dashboard";
+  const links = majorModulesForRole(role).flatMap((m) => m.minors);
+  const hit = links
+    .filter((link) => link.href !== "/" && navItemActive(pathname, link.href, role, search))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+  if (hit) return hit.label;
+  const other = OTHER_PAGE_TITLES.find(([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  return other?.[1] ?? portalTitleForRole(role);
 }
 
 export const LIFECYCLE_STEPS = [

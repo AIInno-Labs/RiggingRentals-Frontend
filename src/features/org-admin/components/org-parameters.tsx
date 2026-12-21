@@ -10,6 +10,7 @@ import { ToneBadge } from "@/features/super-admin/components/common/badges";
 import { SelectBox, ToggleSwitch } from "@/features/super-admin/components/common/form-parts";
 import { EmptyState, PageHeader, Panel, SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
 import { saveOrgParameterAction } from "@/features/org-admin/actions";
+import { APP_TIME_ZONE_NAME } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 
 /** One org-editable setting, prepared on the server (secrets arrive masked). */
@@ -32,14 +33,26 @@ export function OrgParameters({ parameters }: { parameters: OrgParameterView[] }
   return (
     <div>
       <PageHeader
-        eyebrow="Organization"
-        title="Parameters"
-        description="Settings your platform administrator lets your organization change. Until you save your own value, the platform default is used."
+        eyebrow="Organisation"
+        title="Settings"
+        description="Settings your platform administrator lets your organisation change. Until you save your own value, the platform default is used."
       />
+
+      <Panel className="mb-6 px-7 py-5">
+        <div className="grid gap-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,560px)] lg:items-center lg:gap-6">
+          <div className="min-w-0">
+            <p className="text-[16px] font-semibold text-brand-ink">Time zone</p>
+            <p className="mt-1 text-[13px] text-zinc-500">All dates and times in the app are shown in this time zone.</p>
+          </div>
+          <p className="text-[15px] text-brand-ink lg:text-right">
+            Perth · {APP_TIME_ZONE_NAME}
+          </p>
+        </div>
+      </Panel>
 
       {parameters.length === 0 ? (
         <Panel>
-          <EmptyState>There are no settings your organization can change yet.</EmptyState>
+          <EmptyState>There are no settings your organisation can change yet.</EmptyState>
         </Panel>
       ) : (
         <div className="grid gap-6">

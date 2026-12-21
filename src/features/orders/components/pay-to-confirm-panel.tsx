@@ -33,9 +33,9 @@ export function PayToConfirmPanel({
   return (
     <div className="space-y-3 rounded-2xl border border-brand/60 bg-[#fffbe0] p-5">
       <p className="text-sm font-semibold text-[#111111]">
-        Non-credit customer. Pay or hold deposit before confirm
+        Cash customer. Pay or hold a bond before confirming
       </p>
-      <p className="text-[13px] text-zinc-600">Record the card hold or deposit reference to unlock Confirm.</p>
+      <p className="text-[13px] text-zinc-600">Record the card hold or bond reference to unlock Confirm.</p>
       <div className="grid gap-1">
         <Label className="font-medium text-brand-ink">Payment / hold reference</Label>
         <Input
@@ -57,11 +57,11 @@ export function PayToConfirmPanel({
                 mark: "held",
               });
               if (!r.success) toast.error(r.error.message);
-              else toast.success("Deposit held. You can confirm");
+              else toast.success("Bond held. You can confirm");
             })
           }
         >
-          Mark deposit held
+          Mark bond held
         </Button>
         <Button
           variant="outline"

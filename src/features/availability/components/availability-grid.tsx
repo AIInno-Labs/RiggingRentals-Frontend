@@ -156,10 +156,10 @@ export function FleetWorkspace({
       <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div className="min-w-0">
           <h2 className="font-display text-[34px] leading-[1.1] font-semibold tracking-tight text-brand-ink">
-            Fleet availability
+            Equipment availability
           </h2>
           <p className="mt-1.5 text-[15px] text-zinc-600">
-            Check the yard for a hire window, or switch to day rates
+            Check availability for a hire period, or switch to day rates
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
@@ -216,13 +216,13 @@ function ViewToggle({
   onChange: (v: View) => void;
 }) {
   const options: { value: View; label: string }[] = [
-    { value: "yard", label: "Yard" },
+    { value: "yard", label: "Availability" },
     { value: "rates", label: "Rates" },
   ];
   return (
     <div
       role="radiogroup"
-      aria-label="Show yard or rates"
+      aria-label="Show availability or rates"
       className="inline-flex h-12 items-center rounded-full border border-zinc-300 bg-white p-1"
     >
       {options.map((o) => (
@@ -331,11 +331,11 @@ export function AvailabilityGrid({
       <Panel className="mb-6">
         <div className="px-7 pt-7">
           <h3 className="font-display text-[26px] leading-tight font-semibold text-brand-ink">
-            Free units per day
+            Available units per day
           </h3>
           <p className="mt-0.5 text-sm text-zinc-500">
             Green = free · amber = last unit · red = overbooked · grey = none
-            free / shop hold
+            available / workshop hold
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 px-7 pt-5">
@@ -396,7 +396,7 @@ export function AvailabilityGrid({
         {overbooked > 0 ? (
           <p className="mx-7 mt-4 rounded-lg bg-red-50 px-4 py-2.5 text-sm text-[#b42318]">
             {overbooked} model{overbooked === 1 ? " is" : "s are"} overbooked on
-            at least one day in this window.
+            at least one day in this hire period.
           </p>
         ) : null}
 
@@ -504,7 +504,7 @@ export function AvailabilityGrid({
                               </p>
                               <p className="text-[13px] text-zinc-500">
                                 {units} unit{units === 1 ? "" : "s"}
-                                {inShop ? ` — ${inShop} in shop` : ""}
+                                {inShop ? ` — ${inShop} in workshop` : ""}
                               </p>
                             </td>
                             {row.cells.map((cell) => (
@@ -520,7 +520,7 @@ export function AvailabilityGrid({
                                 >
                                   <button
                                     type="button"
-                                    title={`${row.sku} on ${LONG_DAY.format(dayDate(cell.day))}: ${cell.free} of ${cell.physical} free`}
+                                    title={`${row.sku} on ${LONG_DAY.format(dayDate(cell.day))}: ${cell.free} of ${cell.physical} available`}
                                     onClick={() =>
                                       setSelection({ row, day: cell.day })
                                     }
@@ -552,12 +552,12 @@ export function AvailabilityGrid({
       <div className="grid items-start gap-6 xl:grid-cols-2">
         <Panel>
           <PanelHeader
-            title="Bookings in this window"
+            title="Bookings in this hire period"
             subtitle="Click a cell to see which orders hold the stock"
           />
           {bookings.length === 0 ? (
             <p className="px-7 pb-7 text-[15px] text-zinc-500">
-              No orders hold stock in this window. Quotes don’t block stock until they’re converted.
+              No orders hold stock in this hire period. Quotes don’t block stock until they’re converted.
             </p>
           ) : (
             <ul className="px-7 pb-5">
@@ -596,7 +596,7 @@ export function AvailabilityGrid({
 
         <Panel>
           <PanelHeader
-            title="Shop holds"
+            title="Workshop holds"
             subtitle="Units out of the yard for repair or inspection"
           />
           {holds.length === 0 ? (
@@ -705,7 +705,7 @@ export function AvailabilityGrid({
               </ul>
             )}
 
-            <Eyebrow className="mt-8 mb-3">Shop holds</Eyebrow>
+            <Eyebrow className="mt-8 mb-3">Workshop holds</Eyebrow>
             {selection.row.holds.length === 0 ? (
               <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-5 text-sm text-zinc-500">
                 No units in maintenance or inspection.
@@ -738,7 +738,7 @@ export function AvailabilityGrid({
                       className="mt-1.5 inline-block text-[13px] font-semibold text-brand-ink hover:underline"
                     >
                       {h.id.startsWith("asset-") || h.id.startsWith("cert-")
-                        ? "View in catalog"
+                        ? "View in catalogue"
                         : "Open maintenance"}
                     </Link>
                   </li>

@@ -32,11 +32,18 @@ import {
   type Tone,
 } from "@/features/super-admin/components/common/badges";
 import { ClickableRow } from "@/features/super-admin/components/common/clickable-row";
+import { statusLabel as pillStatusLabel } from "@/components/status-pill";
+import { KitBadge } from "@/features/workshop/components/parts";
+import { ToggleTabs } from "@/features/super-admin/components/common/toggle-tabs";
+import { newestFirst } from "@/features/ops/api/orders-api";
+import { OrderBoard } from "@/features/orders/components/order-board";
 import { cn } from "@/lib/utils";
 
 export type PipelineTableOrder = {
   id: string;
   order_number: string;
+  /** The quote's own number; sorts the list newest first (see `newestFirst`). */
+  quote_number?: string;
   status: OrderStatus;
   start_at: string;
   end_at: string;
@@ -45,6 +52,8 @@ export type PipelineTableOrder = {
   quote_valid_until?: string | null;
   clients: { company_name: string } | null;
   equipment_label?: string;
+  /** Kits on this quote or order (one name per kit line). */
+  kit_names?: string[];
   /** Every serial picked (pre pick orders then read "ready to dispatch"). */
   fully_picked?: boolean;
 };
@@ -64,9 +73,19 @@ export function statusFilterFrom(
     : "all";
 }
 
-/** The status as the backend names it, e.g. "off_rent_pending" → "off rent pending". */
+/** First equipment line, with a "Kit" badge in front when the order has kits. */
+function EquipmentCell({ order }: { order: PipelineTableOrder }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <KitBadge names={order.kit_names ?? []} compact className="h-5 shrink-0 px-2 text-[11px]" />
+      <span className="truncate">{order.equipment_label ?? "—"}</span>
+    </span>
+  );
+}
+
+/** The words a status shows as, e.g. "off_rent_pending" → "off-hire pending". */
 export function statusLabel(status: string) {
-  return status.replaceAll("_", " ");
+  return pillStatusLabel(status);
 }
 
 const STATUS_TONE: Record<OrderDisplayStatus, Tone> = {
@@ -84,9 +103,12 @@ const STATUS_TONE: Record<OrderDisplayStatus, Tone> = {
 
 const PAGE_SIZE = 10;
 
-type SortKey = "start_asc" | "start_desc" | "end_asc" | "end_desc";
+/** "newest"/"oldest" = when the quote was made; the rest sort by hire dates. */
+type SortKey = "newest" | "oldest" | "start_asc" | "start_desc" | "end_asc" | "end_desc";
 
 function bySort(key: SortKey) {
+  if (key === "newest") return newestFirst;
+  if (key === "oldest") return (a: PipelineTableOrder, b: PipelineTableOrder) => newestFirst(b, a);
   const field = key.startsWith("start") ? "start_at" : "end_at";
   const dir = key.endsWith("asc") ? 1 : -1;
   return (a: PipelineTableOrder, b: PipelineTableOrder) =>
@@ -156,23 +178,49 @@ export function OrderStatusPill({ status, fullyPicked = false }: { status: Order
   );
 }
 
-/** Orders page: header, status tabs, search, table and paging. */
+export type OrdersLayout = "list" | "board";
+
+const LAYOUT_KEY = "rr.orders-layout";
+
+function savedLayout(): OrdersLayout {
+  try {
+    return window.sessionStorage.getItem(LAYOUT_KEY) === "board" ? "board" : "list";
+  } catch {
+    return "list";
+  }
+}
+
+/** Orders page: header, search, status filter, then the list (default) or the board. */
 export function OrdersWorkspace({
   orders,
   leadCount,
   initialTab,
   initialQuery,
+  initialLayout,
 }: {
   orders: PipelineTableOrder[];
   leadCount: number;
   initialTab: OrdersStatusFilter;
   initialQuery: string;
+  /** From `?layout=board`; otherwise the last view picked in this browser session, else the list. */
+  initialLayout?: OrdersLayout;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<OrdersStatusFilter>(initialTab);
   const [query, setQuery] = useState(initialQuery);
   const [page, setPage] = useState(0);
-  const [sortKey, setSortKey] = useState<SortKey>("start_desc");
+  const [sortKey, setSortKey] = useState<SortKey>("newest");
+  const [layout, setLayout] = useState<OrdersLayout>(() => initialLayout ?? savedLayout());
+
+  function changeLayout(next: OrdersLayout) {
+    setLayout(next);
+    // Remembered for this session only, so Back from an order keeps the board; a new session starts on the list.
+    try {
+      window.sessionStorage.setItem(LAYOUT_KEY, next);
+    } catch {
+      // Storage blocked: the switch still works for this visit.
+    }
+  }
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -187,6 +235,7 @@ export function OrdersWorkspace({
               o.clients?.company_name ?? "",
               o.purchase_order ?? "",
               o.equipment_label ?? "",
+              ...(o.kit_names ?? []),
             ].some((v) => v.toLowerCase().includes(q)),
       )
       .sort(bySort(sortKey));
@@ -199,27 +248,8 @@ export function OrdersWorkspace({
     current * PAGE_SIZE + PAGE_SIZE,
   );
 
-  return (
+  const filters = (
     <>
-      <PageHeader
-        title="Orders"
-        description="Log enquiry, convert to quote, confirm, then send to the yard."
-        actions={
-          <>
-            <Button asChild variant="outline" className={SA_BUTTON.outline}>
-              <Link href="/leads">
-                {leadCount > 0 ? `Enquiries (${leadCount})` : "Log enquiry"}
-              </Link>
-            </Button>
-            <Button asChild className={SA_BUTTON.primary}>
-              <Link href="/orders/new">New quote</Link>
-            </Button>
-          </>
-        }
-      />
-
-      <Panel>
-        <div className="flex flex-wrap items-end gap-4 px-7 pt-7 pb-5">
           <label className="grid min-w-0 flex-[1_1_320px] gap-2">
             <span className="text-sm font-medium text-brand-ink">Search</span>
             <span className="relative">
@@ -233,7 +263,7 @@ export function OrdersWorkspace({
                   setQuery(e.target.value);
                   setPage(0);
                 }}
-                placeholder="Order #, client or PO"
+                placeholder="Order #, customer or PO"
                 className="h-11 rounded-lg bg-white pl-10 text-[15px]"
               />
             </span>
@@ -256,25 +286,79 @@ export function OrdersWorkspace({
               ))}
             </SelectBox>
           </label>
-        </div>
+    </>
+  );
 
+  return (
+    <>
+      <PageHeader
+        title="Orders"
+        description="Log enquiry, convert to quote, confirm, then send to operations."
+        actions={
+          <>
+            <Button asChild variant="outline" className={SA_BUTTON.outline}>
+              <Link href="/leads">
+                {leadCount > 0 ? `Enquiries (${leadCount})` : "Log enquiry"}
+              </Link>
+            </Button>
+            <Button asChild className={SA_BUTTON.primary}>
+              <Link href="/orders/new">New quote</Link>
+            </Button>
+          </>
+        }
+      />
+
+      {/* Same switch as the Users page: under the header, above the box, on the right. */}
+      <div className="mb-5 flex justify-end">
+        <ToggleTabs<OrdersLayout>
+          ariaLabel="View"
+          value={layout}
+          onChange={changeLayout}
+          tabs={[
+            { value: "list", label: "List" },
+            { value: "board", label: "Board" },
+          ]}
+        />
+      </div>
+
+      {layout === "board" ? (
+        <>
+          <Panel className="mb-6">
+            <div className="flex flex-wrap items-end gap-4 px-7 py-6">{filters}</div>
+          </Panel>
+          <OrderBoard orders={visible} tab={tab} />
+        </>
+      ) : (
+      <Panel>
+        <div className="flex flex-wrap items-end gap-4 px-7 pt-7 pb-5">{filters}</div>
         <TableFrame className="px-7">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Order</TableHead>
-                <TableHead>Client</TableHead>
+                <TableHead>
+                  <SortHeader
+                    label="Order"
+                    active={sortKey === "newest" || sortKey === "oldest"}
+                    asc={sortKey === "oldest"}
+                    onClick={() => {
+                      setSortKey(sortKey === "newest" ? "oldest" : "newest");
+                      setPage(0);
+                    }}
+                  />
+                </TableHead>
+                <TableHead>Customer</TableHead>
                 <TableHead>Equipment</TableHead>
                 <TableHead>
                   <SortHeader
-                    label="Hire window"
+                    label="Hire period"
                     active={sortKey.startsWith("start")}
                     asc={sortKey === "start_asc"}
-                    onClick={() =>
+                    onClick={() => {
                       setSortKey(
                         sortKey === "start_desc" ? "start_asc" : "start_desc",
-                      )
-                    }
+                      );
+                      setPage(0);
+                    }}
                   />
                 </TableHead>
                 <TableHead>PO</TableHead>
@@ -307,8 +391,8 @@ export function OrdersWorkspace({
                     <TableCell className="text-zinc-700">
                       {o.clients?.company_name ?? "—"}
                     </TableCell>
-                    <TableCell className="max-w-[280px] truncate text-zinc-700">
-                      {o.equipment_label ?? "—"}
+                    <TableCell className="max-w-[280px] text-zinc-700">
+                      <EquipmentCell order={o} />
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-zinc-700">
                       {hireWindow(o.start_at, o.end_at)}
@@ -357,6 +441,7 @@ export function OrdersWorkspace({
           </div>
         </div>
       </Panel>
+      )}
     </>
   );
 }
@@ -385,7 +470,7 @@ export function QuotesWorkspace({
 }) {
   const router = useRouter();
   const [query, setQuery] = useState(initialQuery);
-  const [sortKey, setSortKey] = useState<SortKey>("start_desc");
+  const [sortKey, setSortKey] = useState<SortKey>("newest");
   const [page, setPage] = useState(0);
 
   const visible = useMemo(() => {
@@ -417,11 +502,16 @@ export function QuotesWorkspace({
     setPage(0);
   }
 
+  function toggleCreated() {
+    setSortKey((prev) => (prev === "newest" ? "oldest" : "newest"));
+    setPage(0);
+  }
+
   return (
     <>
       <PageHeader
         title="Quotes"
-        description="Outstanding draft quotes. Confirm one to send its stock to the yard."
+        description="Outstanding draft quotes. Confirm one to send it to operations."
         actions={
           <>
             <span className="inline-flex h-10 items-center rounded-full border border-zinc-300 bg-white px-4 text-sm font-semibold text-brand-ink tabular-nums">
@@ -441,7 +531,7 @@ export function QuotesWorkspace({
         <div className="flex flex-wrap items-end justify-between gap-4 px-7 pt-7 pb-5">
           <label className="grid w-full gap-2 sm:w-[420px]">
             <span className="text-sm font-medium text-brand-ink">
-              Search clients
+              Search customers
             </span>
             <span className="relative">
               <Search
@@ -454,7 +544,7 @@ export function QuotesWorkspace({
                   setQuery(e.target.value);
                   setPage(0);
                 }}
-                placeholder="Client name or quote #"
+                placeholder="Customer name or quote #"
                 className="h-11 rounded-lg bg-white pl-10 text-[15px]"
               />
             </span>
@@ -468,8 +558,15 @@ export function QuotesWorkspace({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Quote</TableHead>
-                <TableHead>Client</TableHead>
+                <TableHead>
+                  <SortHeader
+                    label="Quote"
+                    active={sortKey === "newest" || sortKey === "oldest"}
+                    asc={sortKey === "oldest"}
+                    onClick={toggleCreated}
+                  />
+                </TableHead>
+                <TableHead>Customer</TableHead>
                 <TableHead>Equipment</TableHead>
                 <TableHead>
                   <SortHeader
@@ -521,8 +618,8 @@ export function QuotesWorkspace({
                       <TableCell className="text-zinc-700">
                         {o.clients?.company_name ?? "—"}
                       </TableCell>
-                      <TableCell className="max-w-[260px] truncate text-zinc-700">
-                        {o.equipment_label ?? "—"}
+                      <TableCell className="max-w-[260px] text-zinc-700">
+                        <EquipmentCell order={o} />
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-zinc-700">
                         {shortDate(o.start_at)}

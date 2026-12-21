@@ -152,7 +152,7 @@ export function MaintenanceBoard({
     <div className="min-w-0">
       <PageHeader
         title="Maintenance & service"
-        description="Preventive, repair, inspection and turnaround work orders across the fleet."
+        description="Preventive, repair, inspection and turnaround work orders across all equipment."
         actions={(
           <>
             {canViewRepairs ? (

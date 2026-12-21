@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CircleUser, LogOut, Search } from "lucide-react";
 import { logoutAction } from "@/features/auth/actions";
 import { BrandLogo } from "@/components/brand-logo";
@@ -13,6 +13,7 @@ import { RoleNav } from "@/components/role-nav";
 import { ROLE_LABELS, type AppRole } from "@/features/rbac/types";
 import {
   findHrefForQuery,
+  pageTitleForPath,
   roleCanCreateQuote,
 } from "@/features/rbac/portal-nav";
 import { cn } from "@/lib/utils";
@@ -160,8 +161,8 @@ function HeaderFind({ role }: { role: AppRole }) {
     role === "finance"
       ? "Quote or invoice #"
       : role === "workshop"
-        ? "Order #, client, or RRP #"
-        : "Client, quote #, or PO";
+        ? "Order #, customer, or RRP #"
+        : "Customer, quote #, or PO";
 
   useEffect(() => {
     const q = query.trim();
@@ -259,7 +260,7 @@ function HeaderFind({ role }: { role: AppRole }) {
                   >
                     <span className="truncate">{result.title}</span>
                     <span className="shrink-0 text-[11px] font-semibold tracking-wide text-zinc-500 uppercase">
-                      {result.type === "customer" ? "Client" : "Quote"}
+                      {result.type === "customer" ? "Customer" : "Quote"}
                       {result.subtitle ? ` · ${result.subtitle}` : ""}
                     </span>
                   </Link>
@@ -271,6 +272,13 @@ function HeaderFind({ role }: { role: AppRole }) {
       ) : null}
     </div>
   );
+}
+
+/** The current page's name (from the sidebar), so staff can see where they are. */
+function PageTitle({ role, fallback }: { role: AppRole; fallback: string }) {
+  const pathname = usePathname();
+  const search = useSearchParams();
+  return <>{pageTitleForPath(role, pathname, search.toString()) || fallback}</>;
 }
 
 export function PortalShell({
@@ -349,7 +357,9 @@ export function PortalShell({
               <BrandLogo variant="nav" priority />
             </Link>
             <h1 className="hidden min-w-0 shrink-0 truncate font-display text-2xl font-semibold tracking-tight sm:block">
-              {title}
+              <Suspense fallback={title}>
+                <PageTitle role={role} fallback={title} />
+              </Suspense>
             </h1>
             <HeaderFind role={role} />
             <span className="hidden flex-1 md:block" />

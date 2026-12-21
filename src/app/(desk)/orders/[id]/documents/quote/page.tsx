@@ -138,12 +138,12 @@ async function QuoteDocumentPage({
             </p>
             {o.purchase_order ? (
               <p>
-                <strong>Client PO:</strong> {o.purchase_order}
+                <strong>Customer PO:</strong> {o.purchase_order}
               </p>
             ) : null}
             {o.jobsite_name ? (
               <p>
-                <strong>Jobsite:</strong> {o.jobsite_name}
+                <strong>Site:</strong> {o.jobsite_name}
               </p>
             ) : null}
           </div>
@@ -153,7 +153,7 @@ async function QuoteDocumentPage({
           <thead>
             <tr>
               <th>Sub Category</th>
-              <th>Weight</th>
+              <th>WLL</th>
               <th>Length</th>
               <th>Qty</th>
               <th>Rate</th>
@@ -191,7 +191,7 @@ async function QuoteDocumentPage({
             <strong>{formatAud(gst)}</strong>
           </p>
           <p className="mt-2 flex justify-between gap-4 border-t border-[#d4d4d8] pt-2 text-base font-bold">
-            <span>Projected total</span>
+            <span>Projected total (inc GST)</span>
             <span>{formatAud(est + gst)}</span>
           </p>
         </div>

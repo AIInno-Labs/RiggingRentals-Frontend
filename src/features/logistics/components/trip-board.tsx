@@ -81,7 +81,7 @@ export function TripBoard({
   return (
     <div>
       <PageHeader
-        title="Delivery & pickup"
+        title="Delivery & collection"
         description="Mark en route, then complete with a site signature (proof of delivery)."
         actions={
           <>
@@ -106,7 +106,7 @@ export function TripBoard({
             options={[
               { value: "all", label: <TabLabel text="All trips" count={matching.length} active={type === "all"} /> },
               { value: "delivery", label: <TabLabel text="Deliveries" count={count("delivery")} active={type === "delivery"} /> },
-              { value: "pickup", label: <TabLabel text="Pickups" count={count("pickup")} active={type === "pickup"} /> },
+              { value: "pickup", label: <TabLabel text="Collections" count={count("pickup")} active={type === "pickup"} /> },
           ]}
           />
         </div>

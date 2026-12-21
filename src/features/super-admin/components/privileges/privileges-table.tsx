@@ -215,7 +215,7 @@ export function PrivilegesTable({
         open={!!deleting}
         onOpenChange={(open) => !open && setDeleting(null)}
         title={deleting ? `Delete ${deleting.code}?` : ""}
-        body="This removes the privilege from the catalog for good. It can't be deleted while any role still uses it; deactivate it instead."
+        body="This removes the permission from the catalogue for good. It can't be deleted while any role still uses it; deactivate it instead."
         confirmLabel="Delete"
         destructive
         pending={pending}

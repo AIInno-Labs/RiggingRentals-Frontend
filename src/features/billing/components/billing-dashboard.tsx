@@ -412,7 +412,7 @@ export function BillingDashboard({
                           <Link
                             href={`/workshop/orders/${inv.order_id}/return-receipt`}
                           >
-                            Return receipt
+                            Return docket
                           </Link>
                         </Button>
                       ) : null}

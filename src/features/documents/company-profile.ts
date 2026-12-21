@@ -22,7 +22,7 @@ export const COMPANY = {
     "This offer is subject to availability of equipment at time of order",
     "Quote valid for 30 days",
     "Ex stock Rigging Rentals Kenwick",
-    "Rental equipment to come back clean or there will be a cleaning fee charged when invoiced.",
+    "Hire equipment to come back clean or there will be a cleaning fee charged when invoiced.",
   ],
 } as const;
 

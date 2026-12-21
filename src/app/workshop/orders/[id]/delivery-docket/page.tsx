@@ -13,6 +13,7 @@ import {
   DocSignatures,
   DocTable,
   Tick,
+  rowsByKit,
 } from "@/features/workshop/components/doc-sheet";
 
 /** Delivery docket / truck docket (GET /orders/{id}/packing-slip): what's on the truck, by serial and pack. */
@@ -26,7 +27,7 @@ async function DeliveryDocketPage({ params }: { params: Promise<{ id: string }> 
   const hasPacks = order.packs.length > 0;
   const hasMeters = order.lines.some((l) => l.assets.some((a) => a.dispatchMeter !== null));
 
-  const rows = order.lines.flatMap((line) =>
+  const rows = rowsByKit(order.lines, (line) =>
     line.assets.length === 0
       ? [{ key: line.id, muted: true, cells: ["—", lineLabel(line), ...(hasMeters ? ["—"] : []), ...(hasPacks ? ["—"] : []), <Tick key="t" />] }]
       : line.assets.map((a) => ({
@@ -76,7 +77,7 @@ async function DeliveryDocketPage({ params }: { params: Promise<{ id: string }> 
           title={order.customerName ?? ""}
           lines={[
             slip.contactName ? `Site contact: ${slip.contactName}${slip.contactPhone ? ` · ${slip.contactPhone}` : ""}` : null,
-            order.jobsite ? `Jobsite: ${order.jobsite}` : null,
+            order.jobsite ? `Site: ${order.jobsite}` : null,
             order.deliveryAddress,
           ]}
         />
@@ -94,7 +95,7 @@ async function DeliveryDocketPage({ params }: { params: Promise<{ id: string }> 
         columns={[
           { label: "RRP", className: "w-[16%]" },
           { label: "Item" },
-          ...(hasMeters ? [{ label: "Out meter", className: "w-[12%]" }] : []),
+          ...(hasMeters ? [{ label: "Hours out", className: "w-[12%]" }] : []),
           ...(hasPacks ? [{ label: "Pack", className: "w-[14%]" }] : []),
           { label: "Rec'd", className: "w-[8%] text-center" },
         ]}

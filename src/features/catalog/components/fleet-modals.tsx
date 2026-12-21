@@ -139,7 +139,7 @@ function ModelForm({
       toast.success(
         editing
           ? `${text(fd, "sku")} saved`
-          : `${text(fd, "sku")} added to the catalog`,
+          : `${text(fd, "sku")} added to the catalogue`,
       );
       onOpenChange(false);
     });
@@ -155,7 +155,7 @@ function ModelForm({
       subtitle={
         editing
           ? initial?.name
-          : "A hire item (SKU) with its rates. Add RRP units to it after."
+          : "A hire item (SKU) with its rates. Add its units (serial numbers) after."
       }
       error={error ?? loadError}
       pending={pending || !ready}
@@ -533,7 +533,7 @@ function CertEditDialog({
         <Field
           label="Type"
           htmlFor="cert-type"
-          hint="e.g. LOLER, Visual, Calibration"
+          hint="e.g. LOLER, Visual inspection, Calibration"
         >
           <Input
             id="cert-type"
@@ -831,7 +831,7 @@ function CategoryForm({
       open={open}
       onOpenChange={onOpenChange}
       title={category ? `Rename ${category.name}` : "Add category"}
-      subtitle="Groups models in the catalog and on quotes."
+      subtitle="Groups models in the catalogue and on quotes."
       error={error}
       pending={pending}
       submitLabel={category ? "Save category" : "Add category"}

@@ -68,7 +68,7 @@ async function HireAgreementPage({
               <strong>Hirer:</strong> {client?.company_name}
             </p>
             <p>
-              <strong>Authorized contact:</strong> {client?.contact_name}
+              <strong>Authorised contact:</strong> {client?.contact_name}
             </p>
             <p>{client?.billing_address}</p>
             <p>
@@ -80,16 +80,16 @@ async function HireAgreementPage({
               <strong>Contract / order:</strong> {o.order_number}
             </p>
             <p>
-              <strong>Client PO / job:</strong> {o.purchase_order || "—"}
+              <strong>Customer PO / job:</strong> {o.purchase_order || "—"}
             </p>
             <p>
-              <strong>Jobsite:</strong> {o.jobsite_name || "—"}
+              <strong>Site:</strong> {o.jobsite_name || "—"}
             </p>
             <p>
               <strong>Delivery:</strong> {o.delivery_address || "—"}
             </p>
             <p>
-              <strong>Hire window:</strong> {formatAuDate(o.start_at)} →{" "}
+              <strong>Hire period:</strong> {formatAuDate(o.start_at)} →{" "}
               {formatAuDate(o.end_at)}
             </p>
             {o.accepted_hire_agreement_at ? (
@@ -121,7 +121,7 @@ async function HireAgreementPage({
         </ol>
 
         <p className="mb-6 text-xs italic">
-          “I the hirer or authorized representative have read and understood the
+          “I the hirer or authorised representative have read and understood the
           terms and conditions set out in this hire agreement document issued for
           the one off or ongoing hire of equipment from {COMPANY.legalName}.”
         </p>

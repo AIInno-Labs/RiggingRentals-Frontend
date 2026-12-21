@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { formatDateTimeAu } from "@/lib/format-date";
+import { APP_TIME_ZONE_LABEL, formatDateTimeAu } from "@/lib/format-date";
 import { PendingLabel } from "@/components/spinner";
 import { SelectBox } from "@/features/super-admin/components/common/form-parts";
 import { SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
@@ -36,7 +36,7 @@ export function HireAcceptancePanel({
     return (
       <div className="space-y-3">
         <p className="rounded-xl bg-emerald-50 px-4 py-3 text-[15px] text-emerald-700">
-          Accepted by {acceptedBy || "customer"} · {acceptedMethod.replaceAll("_", " ") || "—"} · {formatDateTimeAu(acceptedAt)}
+          Accepted by {acceptedBy || "customer"} · {acceptedMethod.replaceAll("_", " ") || "—"} · {formatDateTimeAu(acceptedAt)} {APP_TIME_ZONE_LABEL}
         </p>
         {proofs.length > 0 ? (
           <ul className="space-y-1 text-xs text-zinc-500">

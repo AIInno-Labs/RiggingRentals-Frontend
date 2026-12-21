@@ -62,8 +62,8 @@ export function AssignedSerialsPanel({ order }: { order: Order }) {
                 <TableHead>Item</TableHead>
                 <TableHead>Where</TableHead>
                 <TableHead>Kit return</TableHead>
-                <TableHead>Out meter</TableHead>
-                <TableHead>In meter</TableHead>
+                <TableHead>Hours out</TableHead>
+                <TableHead>Hours in</TableHead>
                 <TableHead className="text-right">Charges</TableHead>
               </TableRow>
             </TableHeader>

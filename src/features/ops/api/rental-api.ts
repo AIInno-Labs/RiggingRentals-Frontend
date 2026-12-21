@@ -1,6 +1,7 @@
 import { ApiError } from "@/features/super-admin/api/contract";
 import { request } from "@/features/super-admin/api/http/client";
 import { formatCatalogDimensions, parseDimensions } from "@/features/catalog/dimensions-spec";
+import { clearContactOverride, contactOverride, saveContactOverride } from "@/features/catalog/contact-overrides";
 
 type Page<T> = {
   content: T[];
@@ -378,52 +379,127 @@ export type ApiContactRow = {
   name: string;
   email: string;
   phone: string;
+  /** Kept in this browser until the backend has a mobile column (see contact-overrides.ts). */
+  mobile: string;
   position: string;
   primary: boolean;
+  /** Past contacts are turned off, never deleted, so old quotes and orders keep their name. */
+  active: boolean;
 };
+
+export type ContactInput = { name: string; email: string; phone: string; mobile: string; position: string };
 
 type BackendContact = {
   id: string;
   name: string;
   email: string | null;
   phone: string | null;
+  /** Not sent by the backend yet. */
+  mobile?: string | null;
   position: string | null;
   primary: boolean | null;
+  /** Not sent by the backend yet. */
+  active?: boolean | null;
 };
 
 function toContact(row: BackendContact): ApiContactRow {
+  const local = contactOverride(row.id);
   return {
     id: row.id,
-    name: row.name,
-    email: text(row.email),
-    phone: text(row.phone),
-    position: text(row.position),
+    name: local?.name ?? row.name,
+    email: local?.email ?? text(row.email),
+    phone: local?.phone ?? text(row.phone),
+    mobile: local?.mobile ?? text(row.mobile),
+    position: local?.position ?? text(row.position),
     primary: row.primary === true,
+    active: local?.active ?? row.active !== false,
   };
 }
 
-/** Every contact on this customer, primary first — for a "pick a contact" field. */
-export async function listClientContacts(clientId: string): Promise<ApiContactRow[]> {
+/** True when the endpoint isn't on the server yet (unknown routes answer 404/405, or 409 "internal error"). */
+function notBuiltYet(error: unknown): boolean {
+  const { status, message } = (error ?? {}) as { status?: number; message?: string };
+  return status === 404 || status === 405 || status === 501 || (status === 409 && /internal error/i.test(message ?? ""));
+}
+
+/**
+ * Contacts on this customer, primary first. Turned-off contacts are left out
+ * unless `includeInactive` (the customer page lists them; pickers don't).
+ */
+export async function listClientContacts(
+  clientId: string,
+  { includeInactive = false }: { includeInactive?: boolean } = {},
+): Promise<ApiContactRow[]> {
   const rows = await request<BackendContact[]>("GET", `/customers/${clientId}/contacts`);
-  return rows.map(toContact);
+  const contacts = rows.map(toContact);
+  return includeInactive ? contacts : contacts.filter((contact) => contact.active);
 }
 
 /** Adds a contact to this customer. `primary: true` demotes whichever contact currently holds it. */
 export async function createClientContact(
   clientId: string,
-  input: { name: string; email: string; phone: string; position: string; primary: boolean },
+  input: ContactInput & { primary: boolean },
 ): Promise<ApiContactRow> {
-  return toContact(
-    await request<BackendContact>("POST", `/customers/${clientId}/contacts`, {
-      body: {
-        name: input.name,
-        email: input.email || null,
-        phone: input.phone || null,
-        position: input.position || null,
-        primary: input.primary,
-      },
-    }),
-  );
+  const saved = await request<BackendContact>("POST", `/customers/${clientId}/contacts`, {
+    body: {
+      name: input.name,
+      email: input.email || null,
+      phone: input.phone || null,
+      mobile: input.mobile || null,
+      position: input.position || null,
+      primary: input.primary,
+    },
+  });
+  // The backend doesn't keep a mobile number yet: hold it in this browser.
+  if (input.mobile && saved.mobile === undefined) saveContactOverride(saved.id, { mobile: input.mobile });
+  return toContact(saved);
+}
+
+/** PUT /customers/{id}/contacts/{contactId} (planned). Kept in this browser until the backend has it. */
+export async function updateClientContact(
+  clientId: string,
+  contact: ApiContactRow,
+  input: ContactInput,
+): Promise<ApiContactRow> {
+  const body = {
+    name: input.name,
+    email: input.email || null,
+    phone: input.phone || null,
+    mobile: input.mobile || null,
+    position: input.position || null,
+  };
+  try {
+    const saved = await request<BackendContact>("PUT", `/customers/${clientId}/contacts/${contact.id}`, { body });
+    clearContactOverride(contact.id, ["name", "email", "phone", "position"]);
+    // Until the backend sends `mobile` back, the mobile stays in this browser.
+    if (saved.mobile !== undefined) clearContactOverride(contact.id, ["mobile"]);
+    else saveContactOverride(contact.id, { mobile: input.mobile });
+    return toContact(saved);
+  } catch (error) {
+    if (!notBuiltYet(error)) throw error;
+    saveContactOverride(contact.id, input);
+    return { ...contact, ...input };
+  }
+}
+
+/** PUT /customers/{id}/contacts/{contactId}/active (planned): turn a past contact off, or back on. */
+export async function setClientContactActive(
+  clientId: string,
+  contact: ApiContactRow,
+  active: boolean,
+): Promise<ApiContactRow> {
+  if (!active && contact.primary) throw new Error("Make another contact primary before turning this one off.");
+  try {
+    const saved = await request<BackendContact>("PUT", `/customers/${clientId}/contacts/${contact.id}/active`, {
+      body: { active },
+    });
+    clearContactOverride(contact.id, ["active"]);
+    return toContact(saved);
+  } catch (error) {
+    if (!notBuiltYet(error)) throw error;
+    saveContactOverride(contact.id, { active });
+    return { ...contact, active };
+  }
 }
 
 /** Makes an existing contact primary, demoting whichever one held it before. */
