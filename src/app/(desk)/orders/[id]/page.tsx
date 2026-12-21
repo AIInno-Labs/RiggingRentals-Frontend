@@ -188,7 +188,6 @@ async function OrderDetailPage({
     ["dispatched", "off_rent_pending", "partially_returned", "returned", "invoiced"].includes(o.status);
 
   const deposit = asNumber(o.security_deposit);
-  const fuel = asNumber(o.fuel_surcharge);
   const isDraft = o.status === "draft";
 
   return (
@@ -425,7 +424,6 @@ async function OrderDetailPage({
                   ["Hire period", `${formatDateTimeAu(o.start_at)} → ${formatDateTimeAu(o.end_at)} ${APP_TIME_ZONE_LABEL}`],
                   ...(o.off_rent_at ? ([["Off-hire", `${formatDateTimeAu(o.off_rent_at)} ${APP_TIME_ZONE_LABEL}`]] as [string, string][]) : []),
                   ["Bond", `${deposit ? aud(deposit) : "—"} · Damage waiver: ${o.damage_waiver ? "Yes" : "No"}`],
-                  ["Fuel", fuel ? aud(fuel) : ""],
                 ]}
               />
             </div>

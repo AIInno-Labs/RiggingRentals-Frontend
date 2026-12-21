@@ -25,7 +25,7 @@ async function EditDraftOrderPage({
   const { id } = await params;
   const detail = await getOrderDetail(id);
   if (!detail) pageNotFound();
-  const { order, items } = detail;
+  const { order, items, custom_items: customItems } = detail;
   const o = order as {
     id: string;
     order_number: string;
@@ -37,6 +37,7 @@ async function EditDraftOrderPage({
     damage_waiver: boolean;
     security_deposit: number;
     fuel_surcharge: number;
+    discount_amount: number;
     notes: string;
     quote_notes: string;
     jobsite_name: string;
@@ -128,6 +129,7 @@ async function EditDraftOrderPage({
     damageWaiver: o.damage_waiver,
     deposit: asNumber(o.security_deposit),
     fuel: asNumber(o.fuel_surcharge),
+    discount: asNumber(o.discount_amount),
     notes: o.quote_notes || o.notes || "",
     jobsite: o.jobsite_name ?? "",
     deliveryAddress: o.delivery_address ?? "",
@@ -168,6 +170,13 @@ async function EditDraftOrderPage({
         query: cat ? `${cat.sku} — ${cat.name}` : "",
       };
     }),
+    customLines: (customItems ?? []).map((item) => ({
+      id: item.id ?? undefined,
+      name: item.name,
+      quantity: item.qty,
+      unit_price: asNumber(item.unit_price),
+      line_notes: item.line_notes ?? "",
+    })),
   };
 
   return (
