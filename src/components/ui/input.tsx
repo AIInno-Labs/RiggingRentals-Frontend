@@ -1,6 +1,7 @@
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
+import { DatePicker } from "@/components/ui/date-picker"
 
 const BLOCKED_NUMBER_KEYS = new Set(["-", "+", "e", "E"])
 
@@ -12,6 +13,27 @@ function Input({
   onPaste,
   ...props
 }: React.ComponentProps<"input">) {
+  // Dates use the app's own calendar instead of the browser picker.
+  if (type === "date" || type === "datetime-local") {
+    return (
+      <DatePicker
+        type={type === "date" ? "date" : "datetime-local"}
+        id={props.id}
+        name={props.name}
+        value={props.value === undefined ? undefined : String(props.value)}
+        defaultValue={props.defaultValue === undefined ? undefined : String(props.defaultValue)}
+        onChange={props.onChange}
+        min={min === undefined ? undefined : String(min)}
+        max={props.max === undefined ? undefined : String(props.max)}
+        disabled={props.disabled}
+        required={props.required}
+        placeholder={props.placeholder}
+        className={className}
+        aria-label={props["aria-label"]}
+        aria-invalid={props["aria-invalid"]}
+      />
+    )
+  }
   const numeric = type === "number"
   return (
     <input

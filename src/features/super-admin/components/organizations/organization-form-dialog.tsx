@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
-import { Field, FieldRow, NativeSelect } from "@/features/super-admin/components/common/form-parts";
+import { Field, FieldRow, SelectBox } from "@/features/super-admin/components/common/form-parts";
 import { Eyebrow, Note } from "@/features/super-admin/components/common/layout-parts";
 import { FormDialog } from "@/features/super-admin/components/common/overlays";
 import { ActiveBadge, CodeBadge } from "@/features/super-admin/components/common/badges";
@@ -117,11 +117,11 @@ export function OrganizationFormDialog({
       </FieldRow>
       <FieldRow>
         <Field label={T.state} htmlFor="org-state" required hint={T.stateHint}>
-          <NativeSelect id="org-state" name="state" defaultValue={organization?.state ?? "WA"} className="w-full">
+          <SelectBox id="org-state" name="state" defaultValue={organization?.state ?? "WA"} className="w-full">
             {AUSTRALIAN_STATES.map((s) => (
               <option key={s}>{s}</option>
             ))}
-          </NativeSelect>
+          </SelectBox>
         </Field>
         <Field label={T.phone} htmlFor="org-phone">
           <Input id="org-phone" name="phone" defaultValue={organization?.phone} />

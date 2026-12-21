@@ -124,7 +124,7 @@ export default function OpenGraphImage() {
                 lineHeight: 1.35,
               }}
             >
-              Equipment rental operations for sales, workshop, and finance
+              Equipment hire operations for sales, workshop, and finance
             </div>
           </div>
 
@@ -149,7 +149,7 @@ export default function OpenGraphImage() {
                 fontFamily: "ui-sans-serif, system-ui, sans-serif",
               }}
             >
-              Yard access
+              Staff sign-in
             </div>
           </div>
         </div>

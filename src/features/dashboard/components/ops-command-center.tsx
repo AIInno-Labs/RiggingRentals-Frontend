@@ -263,26 +263,26 @@ function WeekBars({ weeks }: { weeks: { week_start: string; dateLabel: string; t
   );
 }
 
-const ORDER_STATUS: Record<string, { label: string; tone: Tone }> = {
-  draft: { label: "Draft", tone: "neutral" },
-  quoted: { label: "Quoted", tone: "neutral" },
-  confirmed: { label: "Confirmed", tone: "ok" },
-  pre_pick: { label: "Picking", tone: "brand" },
-  dispatched: { label: "On hire", tone: "brand" },
-  on_hire: { label: "On hire", tone: "brand" },
-  off_rent_pending: { label: "Off-hire due", tone: "warn" },
-  returned: { label: "Returned", tone: "neutral" },
-  invoiced: { label: "Invoiced", tone: "ok" },
-  cancelled: { label: "Cancelled", tone: "off" },
-  on_stop: { label: "On stop", tone: "bad" },
+/** Pill colour per status; the text is the status exactly as the backend sends it. */
+const ORDER_STATUS_TONE: Record<string, Tone> = {
+  draft: "neutral",
+  quoted: "neutral",
+  confirmed: "ok",
+  pre_pick: "brand",
+  dispatched: "brand",
+  on_hire: "brand",
+  off_rent_pending: "warn",
+  partially_returned: "warn",
+  returned: "neutral",
+  invoiced: "ok",
+  cancelled: "off",
+  on_stop: "bad",
 };
 
 function OrderStatus({ status }: { status: string }) {
-  const known = ORDER_STATUS[status.toLowerCase()];
-  const label = known?.label ?? status.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
   return (
-    <ToneBadge tone={known?.tone ?? "neutral"} className="m-0">
-      {label}
+    <ToneBadge tone={ORDER_STATUS_TONE[status.toLowerCase()] ?? "neutral"} className="m-0">
+      {status.replace(/_/g, " ")}
     </ToneBadge>
   );
 }
@@ -346,7 +346,7 @@ export function OpsCommandCenter({
     <div>
       <PageHeader
         eyebrow={`Today · ${today}`}
-        title="Command center"
+        title="Dashboard"
         description="See blockers first. Trends below help you decide where to push."
         actions={quickLinks.map(([href, label]) => (
           <Button key={href} asChild variant="outline" className={SA_BUTTON.outline}>
@@ -371,7 +371,7 @@ export function OpsCommandCenter({
           tone={pulse.criticalBlockers > 0 ? "alert" : "default"}
         />
         <KpiTile
-          label="Shop stuck 7d+"
+          label="Workshop stuck 7d+"
           value={String(pulse.shopStuck7d)}
           hint="Repair bay over a week"
           href="/workshop/repairs?aging=7d"
@@ -385,9 +385,9 @@ export function OpsCommandCenter({
           tone={pulse.arAtRisk > 0 ? "alert" : "default"}
         />
         <KpiTile
-          label="Fleet on hire"
+          label="Equipment on hire"
           value={`${pulse.utilizationPct}%`}
-          hint={`${pulse.fleetOnHire} of ${pulse.totalAssets} out · ${pulse.available} free`}
+          hint={`${pulse.fleetOnHire} of ${pulse.totalAssets} out · ${pulse.available} available`}
           href="/catalog?status=on_hire"
         />
         <KpiTile label="Orders open" value={String(pulse.pipelineOpen)} hint="Draft quotes + returned to invoice" href="/pipeline" />
@@ -399,7 +399,7 @@ export function OpsCommandCenter({
 
         <DashCard
           title="Hire pressure"
-          subtitle={`Peak booked vs yard capacity · next 14 days${pressureShort ? ` · ${pressureShort} short` : ""}`}
+          subtitle={`Peak booked vs stock · next 14 days${pressureShort ? ` · ${pressureShort} short` : ""}`}
           href={pressureHref}
           linkLabel="Availability"
         >
@@ -411,7 +411,7 @@ export function OpsCommandCenter({
                 <thead>
                   <tr className="border-b border-zinc-200">
                     <th className={TH}>Model</th>
-                    <th className={cn(TH, "text-right")}>Fleet</th>
+                    <th className={cn(TH, "text-right")}>Equipment</th>
                     <th className={cn(TH, "text-right")}>Capacity</th>
                     <th className={cn(TH, "text-right")}>Peak</th>
                     <th className={cn(TH, "text-right")}>Short</th>
@@ -468,7 +468,7 @@ export function OpsCommandCenter({
                 <thead>
                   <tr className="border-b border-zinc-200">
                     <th className={TH}>Order</th>
-                    <th className={TH}>Client</th>
+                    <th className={TH}>Customer</th>
                     <th className={TH}>Site</th>
                     <th className={TH}>Status</th>
                   </tr>
@@ -496,10 +496,10 @@ export function OpsCommandCenter({
       </div>
 
       {/* ---- Insights ---- */}
-      <SectionHeading title="Insights" subtitle="Fleet, cash, demand and the workshop. Click any card to act on it." />
+      <SectionHeading title="Insights" subtitle="Equipment, cash, demand and the workshop. Click any card to act on it." />
 
       <div className="grid items-start gap-6 xl:grid-cols-2">
-        <DashCard title="Fleet composition" subtitle={`${pulse.totalAssets} active assets by status`} href="/catalog" linkLabel="Catalog">
+        <DashCard title="Equipment mix" subtitle={`${pulse.totalAssets} active assets by status`} href="/catalog" linkLabel="Catalogue">
           <DonutChart slices={fleetDonut} hrefByKey={FLEET_HREF} totalLabel="assets" />
         </DashCard>
 
@@ -560,9 +560,9 @@ export function OpsCommandCenter({
 
         <DashCard
           title="Revenue by equipment"
-          subtitle={`Approved rental lines · 90 days · ${money(equipmentRevenue)}`}
+          subtitle={`Approved hire lines · 90 days · ${money(equipmentRevenue)}`}
           href="/catalog"
-          linkLabel="Catalog"
+          linkLabel="Catalogue"
         >
           <RankedBarList
             items={analytics.revenueByCategory.slice(0, 8).map((c, i) => ({
@@ -572,11 +572,11 @@ export function OpsCommandCenter({
               valueLabel: money(c.size),
               href: "/catalog",
             }))}
-            emptyMessage="No rental revenue in the last 90 days"
+            emptyMessage="No hire revenue in the last 90 days"
           />
         </DashCard>
 
-        <DashCard title="High-demand equipment" subtitle="Hire days · last 90 days" href="/catalog" linkLabel="Catalog">
+        <DashCard title="High-demand equipment" subtitle="Hire days · last 90 days" href="/catalog" linkLabel="Catalogue">
           {analytics.topEquipment.length === 0 ? (
             <EmptyState>No dispatches in the last 90 days.</EmptyState>
           ) : (
@@ -611,7 +611,7 @@ export function OpsCommandCenter({
         </DashCard>
 
         <DashCard
-          title="Shop aging"
+          title="Workshop ageing"
           subtitle={`Open work orders by week raised · ${shopTotal} open`}
           href="/workshop/repairs"
           linkLabel="Repair bay"
@@ -633,7 +633,7 @@ export function OpsCommandCenter({
 
         <DashCard title="Stuck in workshop" subtitle="Oldest items waiting first" href="/workshop/repairs" linkLabel="Repair bay">
           {analytics.shopAgingRows.length === 0 ? (
-            <EmptyState>Shop clear. Nothing is waiting.</EmptyState>
+            <EmptyState>Workshop clear. Nothing is waiting.</EmptyState>
           ) : (
             <>
               <ul className="divide-y divide-zinc-200 border-t border-zinc-200">
@@ -645,7 +645,7 @@ export function OpsCommandCenter({
                       </ToneBadge>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[15px] font-semibold text-brand-ink">
-                          RRP {r.serial_number} <span className="font-normal text-zinc-500">· {r.sku}</span>
+                          {r.serial_number} <span className="font-normal text-zinc-500">· {r.sku}</span>
                         </p>
                         <p className="truncate text-[13px] text-zinc-500">
                           {r.title} · opened {openedOnFromDaysOpen(r.days_open)}
@@ -670,7 +670,7 @@ export function OpsCommandCenter({
 
         <DashCard
           title="Demand vs downtime"
-          subtitle="Each dot is an equipment type · hire demand vs shop load"
+          subtitle="Each dot is an equipment type · hire demand vs workshop load"
           href="/workshop/repairs"
           linkLabel="Repair bay"
           className="xl:col-span-2"
@@ -711,7 +711,7 @@ export function OpsCommandCenter({
       </div>
 
       {/* ---- Team (loads on its own, last on the page) ---- */}
-      <SectionHeading title="Team" subtitle="Who can sign in to your organization and which roles they use." />
+      <SectionHeading title="Team" subtitle="Who can sign in to your organisation and which roles they use." />
       <TeamCard currentUserId={currentUserId} />
     </div>
   );

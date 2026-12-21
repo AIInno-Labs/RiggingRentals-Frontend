@@ -206,15 +206,5 @@ export function BrandCheckbox({
   );
 }
 
-/** Native select styled like the app's inputs (used where shadcn Select is overkill). */
-export function NativeSelect({ className, ...props }: React.ComponentProps<"select">) {
-  return (
-    <select
-      className={cn(
-        "h-9 rounded-lg border border-input bg-white px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
+/** The app's dropdown (same props as <select> + <option>); see components/ui/select-box.tsx. */
+export { SelectBox } from "@/components/ui/select-box";

@@ -1,19 +1,19 @@
-import { listOrders, WORKSHOP_ORDER_STATUSES } from "@/features/ops/api/orders-api";
-import { listWorkOrders } from "@/features/ops/api/maintenance-api";
+import { countWorkOrders, getBoard } from "@/features/workshop/api/workshop-api";
 
 export type WorkshopNavBadges = {
   "/workshop": number;
   "/workshop/repairs": number;
 };
 
-/** Open workshop workload for sidebar badges (Jobs + Repairs). */
+/** Open workshop workload for sidebar badges: jobs to pick or check in, work orders to confirm or finish. */
 export async function getWorkshopNavBadges(): Promise<WorkshopNavBadges> {
-  const [orders, workOrders] = await Promise.all([listOrders(), listWorkOrders()]);
-  const floor = new Set<string>(WORKSHOP_ORDER_STATUSES);
+  const [board, workOrders] = await Promise.all([
+    getBoard(false),
+    countWorkOrders("pending_confirmation,open").catch(() => 0),
+  ]);
+  const returnsOpen = board.returns.filter((o) => o.status !== "returned").length;
   return {
-    "/workshop": orders.filter((o) => floor.has(o.status)).length,
-    "/workshop/repairs": workOrders.filter(
-      (w) => w.work_type === "repair" && w.status !== "completed" && w.status !== "cancelled",
-    ).length,
+    "/workshop": board.dispatch.length + returnsOpen,
+    "/workshop/repairs": workOrders,
   };
 }

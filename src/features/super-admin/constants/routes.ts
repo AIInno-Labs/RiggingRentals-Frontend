@@ -19,7 +19,7 @@ export const QUERY = {
   type: "type",
   scope: "scope",
   organization: "org",
-  /** Opens the "Create organization" dialog on arrival. */
+  /** Opens the "Create organisation" dialog on arrival. */
   create: "new",
 } as const;
 
@@ -36,9 +36,9 @@ export type NavItem = {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: SA_ROUTES.dashboard, label: "Overview", shortLabel: "Home", group: "platform" },
-  { href: SA_ROUTES.organizations, label: "Organizations", shortLabel: "Orgs", group: "platform" },
-  { href: SA_ROUTES.privileges, label: "Privileges", shortLabel: "Privileges", group: "platform" },
-  { href: SA_ROUTES.parameters, label: "Parameters", shortLabel: "Parameters", badgeKey: "parameters", group: "platform" },
+  { href: SA_ROUTES.organizations, label: "Organisations", shortLabel: "Orgs", group: "platform" },
+  { href: SA_ROUTES.privileges, label: "Permissions", shortLabel: "Permissions", group: "platform" },
+  { href: SA_ROUTES.parameters, label: "Settings", shortLabel: "Settings", badgeKey: "parameters", group: "platform" },
   { href: SA_ROUTES.notifications, label: "Notifications", shortLabel: "Emails", group: "platform" },
   { href: SA_ROUTES.profile, label: "My profile", shortLabel: "Profile", group: "account" },
 ];

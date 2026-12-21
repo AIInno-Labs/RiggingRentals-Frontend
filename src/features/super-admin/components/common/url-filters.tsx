@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/features/super-admin/components/common/form-parts";
+import { SelectBox } from "@/features/super-admin/components/common/form-parts";
 import { COPY } from "@/features/super-admin/constants/copy";
 import { QUERY } from "@/features/super-admin/constants/routes";
 import type { StatusFilter } from "@/features/super-admin/types";
@@ -85,7 +85,7 @@ export function UrlStatusSelect({ id, className }: { id?: string; className?: st
     ["inactive", COPY.common.inactive],
   ];
   return (
-    <NativeSelect
+    <SelectBox
       id={id}
       className={className}
       aria-label={COPY.common.statusLabel}
@@ -97,6 +97,6 @@ export function UrlStatusSelect({ id, className }: { id?: string; className?: st
           {label}
         </option>
       ))}
-    </NativeSelect>
+    </SelectBox>
   );
 }

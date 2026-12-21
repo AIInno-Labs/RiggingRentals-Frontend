@@ -10,6 +10,7 @@ import {
 } from "@/features/ops/api/rental-api";
 import { listCategories } from "@/features/ops/api/fleet-admin-api";
 import { getOrderDetail } from "@/features/ops/api/orders-api";
+import { listKitsForQuotes } from "@/features/ops/api/kits-api";
 import {
   OrderBuilderForm,
   type OrderBuilderInitial,
@@ -36,12 +37,13 @@ async function NewOrderPage({
 }) {
   const sp = await searchParams;
   const quoteId = sp.quote?.trim() ?? "";
-  const [clients, models, assets, categories, existing] = await Promise.all([
+  const [clients, models, assets, categories, existing, kits] = await Promise.all([
     listClients(),
     listCatalog(),
     listAssets(),
     listCategories().catch(() => []),
     quoteId ? getOrderDetail(quoteId) : Promise.resolve(null),
+    listKitsForQuotes(),
   ]);
   const catalog = models.filter((row) => row.is_active);
 
@@ -100,11 +102,13 @@ async function NewOrderPage({
         orderId: opened.order.id,
         orderNumber: opened.order.order_number,
         clientId: opened.order.client_id ?? "",
+        contactId: opened.order.contact_id,
         startAt: toDateInputValue(opened.order.start_at),
         endAt: toDateInputValue(opened.order.end_at),
         damageWaiver: opened.order.damage_waiver,
         deposit: asNumber(opened.order.security_deposit),
         fuel: asNumber(opened.order.fuel_surcharge),
+        discount: asNumber(opened.order.discount_amount),
         notes: opened.order.quote_notes || opened.order.notes || "",
         jobsite: opened.order.jobsite_name ?? "",
         deliveryAddress: opened.order.delivery_address ?? "",
@@ -113,8 +117,26 @@ async function NewOrderPage({
         pickupRequired: opened.order.pickup_required,
         lines: opened.items.map((item) => ({
           id: item.id,
-          category: item.category ?? "",
+          ...(item.kit_id ? { kit_id: item.kit_id } : {}),
+          category: item.kit_id ? "" : (item.category ?? ""),
           catalog_id: item.catalog_id ?? "",
+          ...(item.kit_id
+            ? {
+                items: item.items.map((row) => ({
+                  model_id: row.model_id,
+                  model_sku: row.model_sku,
+                  model_name: row.model_name,
+                  qty: row.qty,
+                  rate_overridden: row.rate_overridden,
+                  daily_rate: row.daily_rate,
+                  weekly_rate: row.weekly_rate,
+                  monthly_rate: row.monthly_rate,
+                  from_template: row.from_template,
+                  available_units: row.available_units,
+                })),
+                availability_warning: item.availability_warning,
+              }
+            : {}),
           quantity: item.quantity,
           daily_rate: asNumber(item.daily_rate),
           weekly_rate: asNumber(item.weekly_rate),
@@ -124,6 +146,13 @@ async function NewOrderPage({
           query: item.equipment_catalog?.sku
             ? `${item.equipment_catalog.sku} — ${item.equipment_catalog.name}`
             : "",
+        })),
+        customLines: opened.custom_items.map((item) => ({
+          id: item.id ?? undefined,
+          name: item.name,
+          quantity: item.qty,
+          unit_price: asNumber(item.unit_price),
+          line_notes: item.line_notes ?? "",
         })),
       }
     : undefined;
@@ -139,6 +168,7 @@ async function NewOrderPage({
       defaultClientId={defaultClientId}
       initial={initial}
       clients={clientOpts}
+      kits={kits}
       catalog={(catalog ?? []).map((c) => {
         const row = c as {
           id: string;
@@ -151,6 +181,7 @@ async function NewOrderPage({
         };
         return {
           id: row.id,
+          sku: row.sku,
           label: `${row.sku} — ${row.name}`,
           category: row.category ?? "",
           daily_rate: asNumber(row.daily_rate),

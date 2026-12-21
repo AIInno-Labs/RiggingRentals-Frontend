@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { formatDateTimeAu } from "@/lib/format-date";
+import { APP_TIME_ZONE_LABEL, formatDateTimeAu } from "@/lib/format-date";
 import { PendingLabel } from "@/components/spinner";
-import { NativeSelect } from "@/features/super-admin/components/common/form-parts";
+import { SelectBox } from "@/features/super-admin/components/common/form-parts";
 import { SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
 
 export function HireAcceptancePanel({
@@ -25,7 +25,8 @@ export function HireAcceptancePanel({
   acceptedBy: string;
   acceptedMethod: string;
   status: string;
-  proofs?: { id: string; storage_path: string; created_at: string }[];
+  /** QUOTE_TNC_PROOF documents on the quote. */
+  proofs?: { id: string; fileName: string; webUrl: string | null }[];
 }) {
   const [pending, start] = useTransition();
   const [name, setName] = useState(acceptedBy || "");
@@ -35,13 +36,20 @@ export function HireAcceptancePanel({
     return (
       <div className="space-y-3">
         <p className="rounded-xl bg-emerald-50 px-4 py-3 text-[15px] text-emerald-700">
-          Accepted by {acceptedBy || "customer"} · {acceptedMethod.replaceAll("_", " ") || "—"} · {formatDateTimeAu(acceptedAt)}
+          Accepted by {acceptedBy || "customer"} · {acceptedMethod.replaceAll("_", " ") || "—"} · {formatDateTimeAu(acceptedAt)} {APP_TIME_ZONE_LABEL}
         </p>
         {proofs.length > 0 ? (
           <ul className="space-y-1 text-xs text-zinc-500">
             {proofs.map((p) => (
-              <li key={p.id} className="font-mono break-all">
-                Proof: {p.storage_path.split("/").pop()}
+              <li key={p.id} className="break-all">
+                Proof:{" "}
+                {p.webUrl ? (
+                  <a href={p.webUrl} target="_blank" rel="noopener noreferrer" className="font-medium brand-link">
+                    {p.fileName}
+                  </a>
+                ) : (
+                  <span className="font-mono">{p.fileName}</span>
+                )}
               </li>
             ))}
           </ul>
@@ -79,7 +87,7 @@ export function HireAcceptancePanel({
         </div>
         <div className="grid gap-1.5">
           <Label className="font-medium text-brand-ink">How</Label>
-          <NativeSelect
+          <SelectBox
             className="h-10"
             value={method}
             onChange={(e) => setMethod(e.target.value)}
@@ -88,7 +96,7 @@ export function HireAcceptancePanel({
             <option value="phone">Phone</option>
             <option value="signed_pdf">Signed PDF</option>
             <option value="in_person">In person</option>
-          </NativeSelect>
+          </SelectBox>
         </div>
       </div>
       <AcceptanceProofUploader orderId={orderId} />

@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import type { OrderStatus } from "@/features/domain/types";
 import { ClientFormDialog, type ClientFormInitial } from "@/features/catalog/components/client-form";
+import { ClientContacts } from "@/features/catalog/components/client-contacts";
+import type { ApiContactRow } from "@/features/ops/api/rental-api";
 import { ClientStatusBadge, termsLabel } from "@/features/catalog/components/clients-directory";
 import { DeleteClientButton } from "@/features/catalog/components/delete-client-button";
 import { hireWindow, OrderStatusPill } from "@/features/orders/components/order-pipeline-table";
@@ -23,6 +25,8 @@ export type ClientHistoryRow = {
   jobsite_name: string;
   purchase_order: string;
   security_deposit: number;
+  /** Every serial picked (a pre pick order then shows "ready to dispatch"). */
+  fully_picked?: boolean;
 };
 
 /** One customer: details on the right, rental history on the left; edits open the centre modal. */
@@ -37,6 +41,7 @@ export function ClientRecord({
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [primary, setPrimary] = useState<ApiContactRow | undefined>();
 
   return (
     <>
@@ -68,16 +73,16 @@ export function ClientRecord({
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
         <Panel>
-          <PanelHeader title="Rental history" subtitle={`${orders.length} order${orders.length === 1 ? "" : "s"} and quotes`} />
+          <PanelHeader title="Hire history" subtitle={`${orders.length} order${orders.length === 1 ? "" : "s"} and quotes`} />
           <TableFrame className="px-7 pb-6">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Order</TableHead>
-                  <TableHead>Jobsite</TableHead>
-                  <TableHead>Hire window</TableHead>
+                  <TableHead>Site</TableHead>
+                  <TableHead>Hire period</TableHead>
                   <TableHead>PO</TableHead>
-                  <TableHead>Deposit</TableHead>
+                  <TableHead>Bond</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
@@ -99,7 +104,7 @@ export function ClientRecord({
                         {o.security_deposit ? `$${Number(o.security_deposit).toLocaleString("en-AU")}` : "—"}
                       </TableCell>
                       <TableCell>
-                        <OrderStatusPill status={o.status} />
+                        <OrderStatusPill status={o.status} fullyPicked={o.fully_picked} />
                       </TableCell>
                     </ClickableRow>
                   ))
@@ -109,18 +114,20 @@ export function ClientRecord({
           </TableFrame>
         </Panel>
 
+        <div className="grid min-w-0 gap-6">
         <Panel>
           <PanelHeader title="Account" subtitle={<ClientStatusBadge client={client} />} />
           <div className="px-7 pt-1 pb-7">
             <DetailList
               rows={[
-                ["Contact", client.contact_name],
+                ["Primary contact", client.contact_name],
                 ["Email", client.email],
                 ["Phone", client.phone],
-                ["Billing", client.billing_address],
+                ["Mobile", primary?.mobile ?? ""],
+                ["Billing address", client.billing_address],
                 ["Terms", termsLabel(client)],
                 [
-                  "Credit limit",
+                  "Account limit",
                   client.credit_account ? (client.credit_limit > 0 ? `$${client.credit_limit.toLocaleString("en-AU")}` : "No limit") : "",
                 ],
                 ["Owing", ""],
@@ -129,9 +136,11 @@ export function ClientRecord({
             />
           </div>
         </Panel>
+        <ClientContacts clientId={client.id} companyName={client.company_name} onPrimaryLoaded={setPrimary} />
+        </div>
       </div>
 
-      {editing ? <ClientFormDialog open initial={client} onOpenChange={setEditing} /> : null}
+      {editing ? <ClientFormDialog open initial={{ ...client, mobile: primary?.mobile ?? "" }} onOpenChange={setEditing} /> : null}
     </>
   );
 }

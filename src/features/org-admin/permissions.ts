@@ -12,11 +12,11 @@ const AREA_LABELS: Record<string, string> = {
   INQUIRY: "Enquiries",
   QUOTE: "Quotes & orders",
   EQUIPMENT_CATEGORY: "Equipment categories",
-  INVENTORY_MODEL: "Catalog models",
+  INVENTORY_MODEL: "Catalogue models",
   INSTRUMENT: "Units (serials)",
   USER: "Users",
   ROLE: "Roles",
-  INTEGRATION_PARAM: "Organization parameters",
+  INTEGRATION_PARAM: "Organisation settings",
 };
 
 const VERB_LABELS: Record<string, string> = {
@@ -148,13 +148,13 @@ export const ROLE_PRESETS: RolePreset[] = [
     id: "CUSTOM",
     name: "Custom role",
     code: null,
-    landing: "Full rental desk (same screens as the Org Admin)",
+    landing: "Full hire desk (same screens as the Org Admin)",
     permissions: [],
   },
 ];
 
 /** Screen a role's users open, from its code (mirrors sign-in's portalRole). */
 export function landingForRoleCode(code: string): string {
-  if (code === "ORG_ADMIN") return "Full rental desk + Organization";
+  if (code === "ORG_ADMIN") return "Full hire desk + Organisation";
   return ROLE_PRESETS.find((p) => p.code === code)?.landing ?? ROLE_PRESETS[3]!.landing;
 }

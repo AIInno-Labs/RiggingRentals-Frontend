@@ -2,7 +2,7 @@ import { asNumber } from "@/lib/values";
 import { listAssets, listClients } from "@/features/ops/api/rental-api";
 import { listOrders } from "@/features/ops/api/orders-api";
 import { listInvoices } from "@/features/ops/api/billing-api";
-import { listDeliveryTasks } from "@/features/ops/api/logistics-api";
+import { listTrips, type Trip } from "@/features/ops/api/logistics-api";
 
 export type FollowUpItem = {
   id: string;
@@ -24,14 +24,17 @@ export async function getFollowUps(): Promise<FollowUpItem[]> {
     listAssets(),
     listOrders(),
     listInvoices(),
-    listDeliveryTasks(),
+    // Open trips due within the week (overdue and not-yet-timed included).
+    listTrips({ status: "scheduled,en_route", to: new Date(Date.now() + 7 * 86400000).toISOString() }).catch(
+      (): Trip[] => [],
+    ),
   ]);
 
   for (const c of clients.filter((row) => row.on_stop).slice(0, 8)) {
     items.push({
       id: `stop-${c.id}`,
       kind: "account_stop",
-      title: `${c.company_name} — clear credit stop`,
+      title: `${c.company_name} — clear account stop`,
       detail: c.on_stop_reason || "Cannot confirm or dispatch until cleared",
       href: `/clients/${c.id}`,
       urgency: "now",
@@ -68,9 +71,9 @@ export async function getFollowUps(): Promise<FollowUpItem[]> {
       kind: "off_hire",
       title:
         o.status === "off_rent_pending"
-          ? `Call pickup — ${o.order_number}`
+          ? `Arrange collection — ${o.order_number}`
           : `Hire ending — ${o.order_number}`,
-      detail: `${o.client_name || "Client"} · end ${due}`,
+      detail: `${o.client_name || "Customer"} · end ${due}`,
       href: `/orders/${o.id}`,
       urgency: due <= today || o.status === "off_rent_pending" ? "now" : "soon",
     });
@@ -101,30 +104,26 @@ export async function getFollowUps(): Promise<FollowUpItem[]> {
       id: `q-${o.id}`,
       kind: "quote_expiring",
       title: `Confirm ${o.order_number}`,
-      detail: `${o.client_name || "Client"} · valid until ${validUntil}`,
+      detail: `${o.client_name || "Customer"} · valid until ${validUntil}`,
       href: `/orders/${o.id}`,
       urgency: validUntil <= today ? "now" : "soon",
     });
   }
 
   const upcoming = deliveries
-    .filter((d) => d.status === "scheduled" || d.status === "en_route")
-    .sort((x, y) => (x.scheduled_at ?? "").localeCompare(y.scheduled_at ?? ""))
+    .sort((x, y) => (x.scheduledAt ?? "\uffff").localeCompare(y.scheduledAt ?? "\uffff"))
     .slice(0, 6);
   for (const d of upcoming) {
-    const when = d.scheduled_at ? d.scheduled_at.slice(0, 10) : "unscheduled";
+    const day = d.scheduledAt ? new Date(d.scheduledAt).toLocaleDateString("en-CA") : null;
     items.push({
       id: `del-${d.id}`,
       kind: "delivery",
-      title:
-        d.task_type === "pickup"
-          ? `Run pickup — ${d.order_number || "hire"}`
-          : `Run delivery — ${d.order_number || "hire"}`,
-      detail: `${d.client_name || "Client"} · ${d.status} · ${when}${
+      title: d.type === "pickup" ? `Run collection — ${d.orderNo || "hire"}` : `Run delivery — ${d.orderNo || "hire"}`,
+      detail: `${d.customerName || "Customer"} · ${d.status.replaceAll("_", " ")} · ${day ?? "no time set"}${
         d.address ? ` · ${d.address}` : ""
       }`,
       href: "/logistics",
-      urgency: d.status === "en_route" ? "now" : "soon",
+      urgency: d.status === "en_route" || (day !== null && day <= today) ? "now" : "soon",
     });
   }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "@/components/ui/date-picker";
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -18,7 +19,7 @@ import { StatusPill } from "@/components/status-pill";
 import { formatDateAu } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 import { hireWindow } from "@/features/orders/components/order-pipeline-table";
-import { NativeSelect } from "@/features/super-admin/components/common/form-parts";
+import { SelectBox } from "@/features/super-admin/components/common/form-parts";
 import {
   Eyebrow,
   Panel,
@@ -117,15 +118,8 @@ function todayIso(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function openDatePicker(el: HTMLInputElement) {
-  try {
-    el.showPicker?.();
-  } catch {
-    /* already open */
-  }
-}
-
-const SHOP_STATUSES = new Set(["maintenance", "in_inspection"]);
+/** Unit statuses and work-order statuses that mean "in the shop". */
+const SHOP_STATUSES = new Set(["maintenance", "in_inspection", "pending_confirmation", "open"]);
 
 /* ---------- page ---------- */
 
@@ -162,10 +156,10 @@ export function FleetWorkspace({
       <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div className="min-w-0">
           <h2 className="font-display text-[34px] leading-[1.1] font-semibold tracking-tight text-brand-ink">
-            Fleet availability
+            Equipment availability
           </h2>
           <p className="mt-1.5 text-[15px] text-zinc-600">
-            Check the yard for a hire window, or switch to day rates
+            Check availability for a hire period, or switch to day rates
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
@@ -173,25 +167,23 @@ export function FleetWorkspace({
             <>
               <label className="grid gap-2">
                 <span className="text-sm font-medium text-brand-ink">From</span>
-                <input
-                  type="date"
+                <DatePicker
                   value={from}
-                  onClick={(e) => openDatePicker(e.currentTarget)}
-                  onChange={(e) =>
-                    e.target.value && go({ from: e.target.value })
-                  }
-                  className="h-12 w-[200px] rounded-lg border border-zinc-300 bg-white px-3.5 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  required
+                  aria-label="From"
+                  onChange={(e) => e.target.value && go({ from: e.target.value })}
+                  className="h-12 w-[220px] border-zinc-300 px-3.5 text-[15px]"
                 />
               </label>
               <label className="grid gap-2">
                 <span className="text-sm font-medium text-brand-ink">To</span>
-                <input
-                  type="date"
+                <DatePicker
                   value={to}
                   min={from}
-                  onClick={(e) => openDatePicker(e.currentTarget)}
+                  required
+                  aria-label="To"
                   onChange={(e) => e.target.value && go({ to: e.target.value })}
-                  className="h-12 w-[200px] rounded-lg border border-zinc-300 bg-white px-3.5 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="h-12 w-[220px] border-zinc-300 px-3.5 text-[15px]"
                 />
               </label>
             </>
@@ -224,13 +216,13 @@ function ViewToggle({
   onChange: (v: View) => void;
 }) {
   const options: { value: View; label: string }[] = [
-    { value: "yard", label: "Yard" },
+    { value: "yard", label: "Availability" },
     { value: "rates", label: "Rates" },
   ];
   return (
     <div
       role="radiogroup"
-      aria-label="Show yard or rates"
+      aria-label="Show availability or rates"
       className="inline-flex h-12 items-center rounded-full border border-zinc-300 bg-white p-1"
     >
       {options.map((o) => (
@@ -339,11 +331,11 @@ export function AvailabilityGrid({
       <Panel className="mb-6">
         <div className="px-7 pt-7">
           <h3 className="font-display text-[26px] leading-tight font-semibold text-brand-ink">
-            Free units per day
+            Available units per day
           </h3>
           <p className="mt-0.5 text-sm text-zinc-500">
             Green = free · amber = last unit · red = overbooked · grey = none
-            free / shop hold
+            available / workshop hold
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 px-7 pt-5">
@@ -371,7 +363,7 @@ export function AvailabilityGrid({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {families.length > 1 ? (
-              <NativeSelect
+              <SelectBox
                 className="h-10 px-3"
                 value={family}
                 onChange={(e) => setFamily(e.target.value)}
@@ -383,7 +375,7 @@ export function AvailabilityGrid({
                     {f}
                   </option>
                 ))}
-              </NativeSelect>
+              </SelectBox>
             ) : null}
             <label className="relative">
               <span className="sr-only">Search models</span>
@@ -404,7 +396,7 @@ export function AvailabilityGrid({
         {overbooked > 0 ? (
           <p className="mx-7 mt-4 rounded-lg bg-red-50 px-4 py-2.5 text-sm text-[#b42318]">
             {overbooked} model{overbooked === 1 ? " is" : "s are"} overbooked on
-            at least one day in this window.
+            at least one day in this hire period.
           </p>
         ) : null}
 
@@ -512,7 +504,7 @@ export function AvailabilityGrid({
                               </p>
                               <p className="text-[13px] text-zinc-500">
                                 {units} unit{units === 1 ? "" : "s"}
-                                {inShop ? ` — ${inShop} in shop` : ""}
+                                {inShop ? ` — ${inShop} in workshop` : ""}
                               </p>
                             </td>
                             {row.cells.map((cell) => (
@@ -528,7 +520,7 @@ export function AvailabilityGrid({
                                 >
                                   <button
                                     type="button"
-                                    title={`${row.sku} on ${LONG_DAY.format(dayDate(cell.day))}: ${cell.free} of ${cell.physical} free`}
+                                    title={`${row.sku} on ${LONG_DAY.format(dayDate(cell.day))}: ${cell.free} of ${cell.physical} available`}
                                     onClick={() =>
                                       setSelection({ row, day: cell.day })
                                     }
@@ -560,12 +552,12 @@ export function AvailabilityGrid({
       <div className="grid items-start gap-6 xl:grid-cols-2">
         <Panel>
           <PanelHeader
-            title="Bookings in this window"
+            title="Bookings in this hire period"
             subtitle="Click a cell to see which orders hold the stock"
           />
           {bookings.length === 0 ? (
             <p className="px-7 pb-7 text-[15px] text-zinc-500">
-              No orders or quotes hold stock in this window.
+              No orders hold stock in this hire period. Quotes don’t block stock until they’re converted.
             </p>
           ) : (
             <ul className="px-7 pb-5">
@@ -587,12 +579,8 @@ export function AvailabilityGrid({
                     <span className="text-sm whitespace-nowrap text-zinc-500">
                       {hireWindow(b.start_at, b.end_at)}
                     </span>
-                    <ToneBadge
-                      tone={b.status === "draft" ? "neutral" : "brand"}
-                      className="mr-0"
-                    >
+                    <ToneBadge tone="brand" className="mr-0">
                       {b.sku} ×{b.quantity}
-                      {b.status === "draft" ? " (draft hold)" : ""}
                     </ToneBadge>
                   </Link>
                 </li>
@@ -608,7 +596,7 @@ export function AvailabilityGrid({
 
         <Panel>
           <PanelHeader
-            title="Shop holds"
+            title="Workshop holds"
             subtitle="Units out of the yard for repair or inspection"
           />
           {holds.length === 0 ? (
@@ -717,7 +705,7 @@ export function AvailabilityGrid({
               </ul>
             )}
 
-            <Eyebrow className="mt-8 mb-3">Shop holds</Eyebrow>
+            <Eyebrow className="mt-8 mb-3">Workshop holds</Eyebrow>
             {selection.row.holds.length === 0 ? (
               <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-5 text-sm text-zinc-500">
                 No units in maintenance or inspection.
@@ -750,7 +738,7 @@ export function AvailabilityGrid({
                       className="mt-1.5 inline-block text-[13px] font-semibold text-brand-ink hover:underline"
                     >
                       {h.id.startsWith("asset-") || h.id.startsWith("cert-")
-                        ? "View in catalog"
+                        ? "View in catalogue"
                         : "Open maintenance"}
                     </Link>
                   </li>

@@ -52,7 +52,7 @@ export function OrderNotesEditor({
       </div>
       <div className="grid gap-1">
         <Label htmlFor="job_notes" className="font-medium text-brand-ink">Workshop / job notes</Label>
-        <p className="text-[13px] text-zinc-500">Internal notes for yard and picking slip.</p>
+        <p className="text-[13px] text-zinc-500">Internal notes for operations and the picking slip.</p>
         <Textarea
           id="job_notes"
           value={job}

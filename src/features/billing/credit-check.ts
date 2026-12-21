@@ -18,13 +18,13 @@ export async function assertClientCanTransact(
 ): Promise<ActionResult<CreditCheckOk>> {
   const c = await getClient(clientId);
   if (!c) {
-    return fail("NOT_FOUND", "Client not found");
+    return fail("NOT_FOUND", "Customer not found");
   }
 
   if (c.on_stop) {
     return fail(
       "CREDIT_HOLD",
-      `Account on stop${c.on_stop_reason ? `: ${c.on_stop_reason}` : ""}. Clear the hold on the client before confirming or dispatching.`,
+      `Account on stop${c.on_stop_reason ? `: ${c.on_stop_reason}` : ""}. Clear the hold on the customer before confirming or dispatching.`,
     );
   }
 
@@ -68,7 +68,7 @@ export async function assertClientCanTransact(
   if (limit > 0 && openAr >= limit) {
     return fail(
       "CREDIT_HOLD",
-      `${c.company_name} is at credit limit ($${openAr.toFixed(0)} / $${limit.toFixed(0)} unpaid).`,
+      `${c.company_name} is at their account limit ($${openAr.toFixed(0)} / $${limit.toFixed(0)} unpaid).`,
     );
   }
 

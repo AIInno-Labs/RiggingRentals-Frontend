@@ -27,7 +27,7 @@ export function BrandStackedAgingBar({
   if (data.length === 0 || data.every((d) => d.d0_3 + d.d4_7 + d.d8_14 + d.d15 === 0)) {
     return (
       <p className="flex h-48 items-center justify-center text-sm text-muted-foreground">
-        Shop is clear
+        Workshop is clear
       </p>
     );
   }

@@ -415,9 +415,12 @@ export function OrdersSkeleton() {
     <Loading>
       <HeaderBones actions={2} />
       <Card>
-        <div className="flex flex-wrap items-end justify-between gap-4 px-7 pt-7 pb-5">
-          <Bone className="h-10 w-[min(620px,100%)] rounded-[10px]" />
-          <div className="grid w-full gap-2 sm:w-[360px]">
+        <div className="flex flex-wrap items-end gap-4 px-7 pt-7 pb-5">
+          <div className="grid min-w-0 flex-[1_1_320px] gap-2">
+            <Bone className="h-3.5 w-14" />
+            <Bone className="h-11 w-full rounded-lg" />
+          </div>
+          <div className="grid w-full gap-2 sm:w-[240px]">
             <Bone className="h-3.5 w-14" />
             <Bone className="h-11 w-full rounded-lg" />
           </div>
@@ -483,9 +486,10 @@ export function TwoColumnSkeleton({ form }: { form?: boolean }) {
         <div className="grid gap-6">
           {card(4, 0)}
           {card(3, 1)}
+          {form ? card(2, 2) : null}
         </div>
-        <div className="grid gap-6">
-          {[6, 3].map((rows, i) => (
+        <div className="grid content-start gap-6">
+          {(form ? [6] : [6, 3]).map((rows, i) => (
             <Card key={i} className="grid gap-4 p-7">
               <Bone className="h-6 w-36" />
               {Array.from({ length: rows }, (_, r) => (

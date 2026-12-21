@@ -15,6 +15,7 @@ export const ORDER_STATUSES = [
   "pre_pick",
   "dispatched",
   "off_rent_pending",
+  "partially_returned",
   "returned",
   "invoiced",
   "cancelled",
@@ -22,14 +23,30 @@ export const ORDER_STATUSES = [
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-/** Hard locks + soft holds (draft quotes) that reduce available qty. */
+/**
+ * Orders that use up stock for their hire dates (they reduce available qty).
+ * Only converted orders count: a quote ("draft") never blocks stock, so
+ * several quotes can offer the same units (user decision, 2026-12-13).
+ */
 export const ACTIVE_ORDER_STATUSES: OrderStatus[] = [
-  "draft",
   "confirmed",
   "pre_pick",
   "dispatched",
   "off_rent_pending",
+  "partially_returned",
 ];
+
+/**
+ * What a status pill shows for an order. The pre pick stage has two faces:
+ * "pre pick" while serials are still being picked, "ready to dispatch" once
+ * every serial is picked. Every other status shows as itself.
+ */
+export type OrderDisplayStatus = OrderStatus | "ready_to_dispatch";
+
+export function orderDisplayStatus(status: OrderStatus | string, fullyPicked: boolean): OrderDisplayStatus {
+  if (status === "pre_pick" && fullyPicked) return "ready_to_dispatch";
+  return status as OrderStatus;
+}
 
 export type Client = {
   id: string;

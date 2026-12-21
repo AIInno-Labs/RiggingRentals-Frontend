@@ -39,10 +39,12 @@ export function monthsWeeksDays(days: number): {
 }
 
 /**
- * Industry 1-4-4 style rental billing:
+ * Hire-duration tiered billing:
  * 1–6 days: daily × days, capped at 1× weekly
- * 7–27 days: weekly × ceil(days/7) effectively as weeks = days/7 floored groups
- * 28+ days: monthly cycles of 28 days
+ * 7–29 days: whole weeks (every 7 days) × weekly, plus any remaining days
+ *   prorated at weekly/7 per day - e.g. 10 days = 1× weekly + 3 × (weekly/7)
+ * 30+ days: whole months (every 30 days) × monthly, plus any remaining days
+ *   prorated at monthly/30 per day - e.g. 35 days = 1× monthly + 5 × (monthly/30)
  */
 export function calculateTieredRate(input: RateInput): RateBreakdown {
   const parsed = rateInputSchema.parse(input);
@@ -50,26 +52,36 @@ export function calculateTieredRate(input: RateInput): RateBreakdown {
 
   const mwd = monthsWeeksDays(days).label;
 
-  if (days >= 28) {
-    const cycles = Math.ceil(days / 28);
-    const amount = roundMoney(cycles * parsed.monthlyRate);
+  if (days >= 30) {
+    const months = Math.floor(days / 30);
+    const remainderDays = days % 30;
+    const amount = roundMoney(
+      months * parsed.monthlyRate + (parsed.monthlyRate / 30) * remainderDays,
+    );
     return {
       billableDays: days,
       method: "monthly",
       amount,
-      detail: `${cycles} × monthly (${days} days)`,
+      detail: remainderDays
+        ? `${months} × monthly + ${remainderDays} day${remainderDays === 1 ? "" : "s"} prorated (${days} days)`
+        : `${months} × monthly (${days} days)`,
       mwd,
     };
   }
 
   if (days >= 7) {
-    const weeks = Math.ceil(days / 7);
-    const amount = roundMoney(weeks * parsed.weeklyRate);
+    const weeks = Math.floor(days / 7);
+    const remainderDays = days % 7;
+    const amount = roundMoney(
+      weeks * parsed.weeklyRate + (parsed.weeklyRate / 7) * remainderDays,
+    );
     return {
       billableDays: days,
       method: "weekly",
       amount,
-      detail: `${weeks} × weekly (${days} days)`,
+      detail: remainderDays
+        ? `${weeks} × weekly + ${remainderDays} day${remainderDays === 1 ? "" : "s"} prorated (${days} days)`
+        : `${weeks} × weekly (${days} days)`,
       mwd,
     };
   }

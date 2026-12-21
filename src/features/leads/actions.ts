@@ -25,6 +25,7 @@ const leadSchema = z.object({
   estimate_notes: z.string().default(""),
   estimated_value: z.number().nonnegative().default(0),
   status: z.enum(["new", "qualified", "quoted", "won", "lost"]).default("new"),
+  customer_id: z.string().guid().optional(),
 });
 
 export async function createLeadAction(
@@ -38,7 +39,7 @@ export async function createLeadAction(
   if (!company_name) {
     return fail(
       "VALIDATION_ERROR",
-      "Company looks like an email greeting — enter the client company name.",
+      "Company looks like an email greeting — enter the customer company name.",
     );
   }
   try {
@@ -162,9 +163,9 @@ export async function buildOrderConfirmMailtoAction(
     `Hi ${client?.contact_name || client?.company_name || "there"},`,
     "",
     `Your hire is confirmed: ${o.order_number}.`,
-    `Jobsite: ${o.jobsite_name || "—"}`,
+    `Site: ${o.jobsite_name || "—"}`,
     `PO / Cust job: ${o.purchase_order || "—"}`,
-    `Hire window: ${new Date(o.start_at).toLocaleDateString("en-AU")} → ${new Date(o.end_at).toLocaleDateString("en-AU")}`,
+    `Hire period: ${new Date(o.start_at).toLocaleDateString("en-AU")} → ${new Date(o.end_at).toLocaleDateString("en-AU")}`,
     "",
     "Please find our Conditions of Hire (TnC) attached / linked from the portal.",
     `Key rule: invoices issue at calendar month-end for days on hire that month (clause 3(e)).`,

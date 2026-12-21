@@ -23,7 +23,7 @@ export function LifecycleStrip({
         aria-expanded={open}
       >
         <span className="text-muted-foreground">
-          Rental lifecycle
+          Hire lifecycle
           {active ? (
             <>
               {" · "}

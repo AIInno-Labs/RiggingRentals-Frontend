@@ -74,7 +74,7 @@ export function RolesManager({
   return (
     <div>
       <PageHeader
-        eyebrow="Organization"
+        eyebrow="Organisation"
         title="Roles"
         description="A role is a set of permissions. Give each user a role on the Users page."
         actions={
@@ -124,7 +124,7 @@ export function RolesManager({
                         <TableCell className="tabular-nums">{userCountByRole[r.id] ?? 0}</TableCell>
                         <TableCell className="text-right whitespace-nowrap">
                           {locked ? (
-                            <ToneBadge tone="neutral" className="m-0" title="The Organization Admin role can't be changed">
+                            <ToneBadge tone="neutral" className="m-0" title="The Organisation Admin role can't be changed">
                               System
                             </ToneBadge>
                           ) : (
@@ -287,7 +287,7 @@ function RoleFormPanel({
               />
               <p className="mt-2 text-[13px] text-zinc-500">
                 {preset === "CUSTOM"
-                  ? "Custom roles open the full rental desk. Use Sales, Workshop or Finance to limit which screens they see."
+                  ? "Custom roles open the full hire desk. Use Sales, Workshop or Finance to limit which screens they see."
                   : "Ready-made role: the code is fixed so these users open the right screen."}
               </p>
             </div>
@@ -405,7 +405,7 @@ function RoleDetailsPanel({
             </Button>
           </div>
         ) : role ? (
-          <p className="w-full text-[13px] text-zinc-500">The Organization Admin role can&apos;t be changed.</p>
+          <p className="w-full text-[13px] text-zinc-500">The Organisation Admin role can&apos;t be changed.</p>
         ) : null
       }
     >

@@ -17,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { NativeSelect } from "@/features/super-admin/components/common/form-parts";
+import { SelectBox } from "@/features/super-admin/components/common/form-parts";
 import {
   DetailList,
   Eyebrow,
@@ -30,6 +30,7 @@ import {
 import { ToneBadge } from "@/features/super-admin/components/common/badges";
 import { ClickableRow } from "@/features/super-admin/components/common/clickable-row";
 import { SidePanel } from "@/features/super-admin/components/common/overlays";
+import { ClientContacts } from "@/features/catalog/components/client-contacts";
 import { cn } from "@/lib/utils";
 
 export type ClientListRow = ClientFormInitial;
@@ -41,7 +42,7 @@ export function termsLabel(
   c: Pick<ClientListRow, "credit_account" | "payment_terms_days">,
 ) {
   return c.credit_account
-    ? `Credit · ${c.payment_terms_days || 30} days`
+    ? `Account · ${c.payment_terms_days || 30} days`
     : "Cash";
 }
 
@@ -137,7 +138,7 @@ export function ClientsDirectory({
         <StatTile
           label="Accounts"
           value={String(clients.length)}
-          sub={`${credit} credit · ${clients.length - credit} cash`}
+          sub={`${credit} account · ${clients.length - credit} cash`}
         />
         <StatTile
           label="On stop"
@@ -167,19 +168,19 @@ export function ClientsDirectory({
           </label>
           <label className="grid w-full gap-2 sm:w-[240px]">
             <span className="text-sm font-medium text-brand-ink">Payment</span>
-            <NativeSelect
+            <SelectBox
               className="h-11 px-3.5 text-[15px]"
               value={pay}
               onChange={(e) => setPay(e.target.value as PayFilter)}
             >
-              <option value="all">Credit and cash</option>
-              <option value="credit">Credit</option>
+              <option value="all">Account and cash</option>
+              <option value="credit">Account</option>
               <option value="cash">Cash</option>
-            </NativeSelect>
+            </SelectBox>
           </label>
           <label className="grid w-full gap-2 sm:w-[240px]">
             <span className="text-sm font-medium text-brand-ink">Status</span>
-            <NativeSelect
+            <SelectBox
               className="h-11 px-3.5 text-[15px]"
               value={status}
               onChange={(e) => setStatus(e.target.value as StatusFilter)}
@@ -187,7 +188,7 @@ export function ClientsDirectory({
               <option value="all">All accounts</option>
               <option value="active">Active</option>
               <option value="on_stop">On stop</option>
-            </NativeSelect>
+            </SelectBox>
           </label>
         </div>
 
@@ -337,21 +338,14 @@ function ClientDetailsPanel({
               Orders can&apos;t be confirmed or dispatched.
             </Note>
           ) : null}
-          <Eyebrow className="mb-4">Contact</Eyebrow>
+          <ClientContacts key={client.id} clientId={client.id} companyName={client.company_name} embedded />
+          <Eyebrow className="mt-6 mb-4">Account</Eyebrow>
           <DetailList
             rows={[
-              ["Contact", client.contact_name],
-              ["Email", client.email],
-              ["Phone", client.phone],
-              ["Billing", client.billing_address],
-            ]}
-          />
-          <Eyebrow className="mt-8 mb-4">Account</Eyebrow>
-          <DetailList
-            rows={[
+              ["Billing address", client.billing_address],
               ["Terms", termsLabel(client)],
               [
-                "Credit limit",
+                "Account limit",
                 client.credit_account
                   ? client.credit_limit > 0
                     ? `$${client.credit_limit.toLocaleString("en-AU")}`
@@ -369,7 +363,7 @@ function ClientDetailsPanel({
             href={`/clients/${client.id}`}
             className="mt-8 flex items-center justify-between rounded-xl border border-zinc-200 px-4 py-3.5 text-sm font-semibold text-brand-ink transition-colors hover:bg-zinc-50"
           >
-            Rental history
+            Hire history
             <ChevronRight aria-hidden className="size-4 text-zinc-400" />
           </Link>
         </>

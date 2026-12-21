@@ -6,7 +6,7 @@ import { listOrderLines, listOrders } from "@/features/ops/api/orders-api";
 import {
   OrdersWorkspace,
   QuotesWorkspace,
-  tabForStatus,
+  statusFilterFrom,
 } from "@/features/orders/components/order-pipeline-table";
 import { OrdersSkeleton } from "@/features/super-admin/components/common/skeletons";
 
@@ -30,7 +30,9 @@ async function PipelinePage({
   ]);
 
   const equipmentByOrder = new Map<string, string>();
+  const kitsByOrder = new Map<string, string[]>();
   for (const r of itemRows) {
+    if (r.kit_name) kitsByOrder.set(r.order_id, [...(kitsByOrder.get(r.order_id) ?? []), r.kit_name]);
     if (equipmentByOrder.has(r.order_id)) continue;
     const label =
       r.sku || r.name
@@ -39,11 +41,12 @@ async function PipelinePage({
     if (label) equipmentByOrder.set(r.order_id, label);
   }
 
+  // Cancelled orders stay in the list: the Orders filter hides them under "All" and shows them under "Cancelled".
   const orders = allOrders
-    .filter((r) => r.status !== "cancelled")
     .map((r) => ({
       id: r.id,
       order_number: r.order_number,
+      quote_number: r.quote_number,
       status: r.status,
       start_at: r.start_at,
       end_at: r.end_at,
@@ -53,6 +56,8 @@ async function PipelinePage({
       hire_accepted_by: r.hire_accepted_by,
       clients: r.client_name ? { company_name: r.client_name } : null,
       equipment_label: equipmentByOrder.get(r.id),
+      kit_names: kitsByOrder.get(r.id),
+      fully_picked: r.fully_picked,
     }));
 
   // Sidebar "Quotes" (status=draft) is its own page: outstanding draft quotes only.
@@ -69,8 +74,9 @@ async function PipelinePage({
     <OrdersWorkspace
       orders={orders}
       leadCount={leadCount}
-      initialTab={tabForStatus(focusStatus)}
+      initialTab={statusFilterFrom(focusStatus)}
       initialQuery={q}
+      initialLayout={sp.layout === "board" || sp.layout === "list" ? sp.layout : undefined}
     />
   );
 }

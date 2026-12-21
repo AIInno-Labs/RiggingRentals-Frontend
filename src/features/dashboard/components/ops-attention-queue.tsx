@@ -22,7 +22,7 @@ type ActionItem = {
 const TABS: { id: ActionItem["tab"]; label: string }[] = [
   { id: "all", label: "All" },
   { id: "certs", label: "Certs" },
-  { id: "maintenance", label: "Shop" },
+  { id: "maintenance", label: "Workshop" },
   { id: "logistics", label: "Logistics" },
   { id: "billing", label: "Billing" },
   { id: "sales", label: "Sales" },
@@ -33,7 +33,7 @@ const VISIBLE_CAP = 6;
 function tabForAlert(a: OpsAlert): ActionItem["tab"] {
   const t = `${a.title} ${a.detail}`.toLowerCase();
   if (t.includes("cert")) return "certs";
-  if (t.includes("off-rent") || t.includes("pickup") || t.includes("delivery"))
+  if (t.includes("off-rent") || t.includes("off-hire") || t.includes("pickup") || t.includes("collection") || t.includes("delivery"))
     return "logistics";
   if (t.includes("maintenance") || t.includes("parts") || t.includes("inspection"))
     return "maintenance";
@@ -43,7 +43,7 @@ function tabForAlert(a: OpsAlert): ActionItem["tab"] {
 
 function ctaFor(tab: ActionItem["tab"], title: string): string {
   const t = title.toLowerCase();
-  if (tab === "certs" || t.includes("cert")) return "Fleet";
+  if (tab === "certs" || t.includes("cert")) return "Equipment";
   if (tab === "maintenance" || t.includes("parts") || t.includes("maintenance"))
     return "Repair";
   if (tab === "logistics") return "Logistics";
@@ -78,7 +78,7 @@ function dedupeKey(title: string, detail: string) {
 
 const HANDOFF: Record<ActionItem["tab"], { href: string; label: string }> = {
   all: { href: "/workshop", label: "Workshop" },
-  certs: { href: "/catalog", label: "Fleet catalog" },
+  certs: { href: "/catalog", label: "Equipment catalogue" },
   maintenance: { href: "/workshop/repairs", label: "Repair bay" },
   logistics: { href: "/logistics", label: "Logistics" },
   billing: { href: "/billing", label: "Billing desk" },

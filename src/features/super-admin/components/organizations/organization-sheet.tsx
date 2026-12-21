@@ -44,7 +44,7 @@ export function useOrganizationDetail(organizationId: string | null, reloadKey: 
     };
   }, [organizationId, reloadKey]);
 
-  // Don't show a previous organization's details while the next one loads.
+  // Don't show a previous organisation's details while the next one loads.
   return { current: detail?.id === organizationId ? detail : null, error };
 }
 

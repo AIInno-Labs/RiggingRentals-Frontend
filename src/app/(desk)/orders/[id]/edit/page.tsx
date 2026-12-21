@@ -8,6 +8,7 @@ import { asNumber } from "@/lib/values";
 import { listAssets, listCatalog, listClients } from "@/features/ops/api/rental-api";
 import { listCategories } from "@/features/ops/api/fleet-admin-api";
 import { getOrderDetail } from "@/features/ops/api/orders-api";
+import { listKitsForQuotes } from "@/features/ops/api/kits-api";
 import {
   OrderBuilderForm,
   type OrderBuilderInitial,
@@ -24,17 +25,19 @@ async function EditDraftOrderPage({
   const { id } = await params;
   const detail = await getOrderDetail(id);
   if (!detail) pageNotFound();
-  const { order, items } = detail;
+  const { order, items, custom_items: customItems } = detail;
   const o = order as {
     id: string;
     order_number: string;
     status: string;
     client_id: string;
+    contact_id: string | null;
     start_at: string;
     end_at: string;
     damage_waiver: boolean;
     security_deposit: number;
     fuel_surcharge: number;
+    discount_amount: number;
     notes: string;
     quote_notes: string;
     jobsite_name: string;
@@ -47,11 +50,12 @@ async function EditDraftOrderPage({
     pageNotFound();
   }
 
-  const [clients, models, assets, categories] = await Promise.all([
+  const [clients, models, assets, categories, kits] = await Promise.all([
     listClients(),
     listCatalog(),
     listAssets(),
     listCategories().catch(() => []),
+    listKitsForQuotes(),
   ]);
   const catalog = models.filter((row) => row.is_active);
 
@@ -105,6 +109,7 @@ async function EditDraftOrderPage({
     };
     return {
       id: row.id,
+      sku: row.sku,
       label: `${row.sku} — ${row.name}`,
       category: row.category ?? "",
       daily_rate: asNumber(row.daily_rate),
@@ -118,11 +123,13 @@ async function EditDraftOrderPage({
     orderId: o.id,
     orderNumber: o.order_number,
     clientId: o.client_id,
+    contactId: o.contact_id,
     startAt: toDateInputValue(o.start_at),
     endAt: toDateInputValue(o.end_at),
     damageWaiver: o.damage_waiver,
     deposit: asNumber(o.security_deposit),
     fuel: asNumber(o.fuel_surcharge),
+    discount: asNumber(o.discount_amount),
     notes: o.quote_notes || o.notes || "",
     jobsite: o.jobsite_name ?? "",
     deliveryAddress: o.delivery_address ?? "",
@@ -134,6 +141,7 @@ async function EditDraftOrderPage({
         id: string;
         category: string | null;
         catalog_id: string | null;
+        kit_id: string | null;
         quantity: number;
         daily_rate: number;
         weekly_rate: number;
@@ -150,7 +158,8 @@ async function EditDraftOrderPage({
         : it.equipment_catalog;
       return {
         id: it.id,
-        category: it.category ?? "",
+        ...(it.kit_id ? { kit_id: it.kit_id } : {}),
+        category: it.kit_id ? "" : (it.category ?? ""),
         catalog_id: it.catalog_id ?? "",
         quantity: it.quantity,
         daily_rate: asNumber(it.daily_rate),
@@ -161,6 +170,13 @@ async function EditDraftOrderPage({
         query: cat ? `${cat.sku} — ${cat.name}` : "",
       };
     }),
+    customLines: (customItems ?? []).map((item) => ({
+      id: item.id ?? undefined,
+      name: item.name,
+      quantity: item.qty,
+      unit_price: asNumber(item.unit_price),
+      line_notes: item.line_notes ?? "",
+    })),
   };
 
   return (
@@ -175,6 +191,7 @@ async function EditDraftOrderPage({
         categories={categories.map((c) => c.name)}
         clients={clientOpts}
         catalog={catalogOpts}
+        kits={kits}
         defaultClientId={o.client_id}
         initial={initial}
         title={`Edit ${o.order_number}`}

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Field, NativeSelect, Segmented } from "@/features/super-admin/components/common/form-parts";
+import { Field, SelectBox, Segmented } from "@/features/super-admin/components/common/form-parts";
 import { Note } from "@/features/super-admin/components/common/layout-parts";
 import { FormDialog } from "@/features/super-admin/components/common/overlays";
 import { ParameterValue } from "@/features/super-admin/components/parameters/parameter-value";
@@ -122,11 +122,11 @@ function ParameterInput({
       );
     case "select":
       return (
-        <NativeSelect id="param-value" name="value" defaultValue={String(p.value ?? "")} className="h-8 w-full">
+        <SelectBox id="param-value" name="value" defaultValue={String(p.value ?? "")} className="h-8 w-full">
           {p.options?.map((o) => (
             <option key={o}>{o}</option>
           ))}
-        </NativeSelect>
+        </SelectBox>
       );
     case "secret":
       return (

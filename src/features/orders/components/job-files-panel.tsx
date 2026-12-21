@@ -1,10 +1,7 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import { ChevronDown, FileText } from "lucide-react";
-import { toast } from "sonner";
-import { uploadFileAction } from "@/features/ops/api/file-actions";
-import { saveAttachmentAction } from "@/features/workshop/actions";
+import { useRef, useState } from "react";
+import { ChevronDown, ExternalLink, FileText, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PendingLabel } from "@/components/spinner";
 import {
@@ -15,52 +12,78 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Panel, SA_BUTTON } from "@/features/super-admin/components/common/layout-parts";
 import { ToneBadge } from "@/features/super-admin/components/common/badges";
-import { formatDateTimeAu } from "@/lib/format-date";
+import { ConfirmDialog } from "@/features/super-admin/components/common/overlays";
+import {
+  deleteDocument,
+  DOC_TYPE_LABEL,
+  fileSize,
+  uploadDocument,
+  type DocEntityType,
+  type DocTypeCode,
+  type DocumentRow,
+} from "@/features/ops/api/documents-api";
+import { useRun } from "@/features/workshop/components/parts";
 
-const FILE_KINDS = [
-  { kind: "dispatch" as const, label: "Job photo — dispatch", accept: "image/*" },
-  { kind: "return" as const, label: "Job photo — return", accept: "image/*" },
-  { kind: "picking_slip" as const, label: "Picking slip", accept: "image/*,application/pdf" },
-  { kind: "return_notes" as const, label: "Return notes", accept: "image/*,application/pdf,.txt,.doc,.docx" },
-  { kind: "acceptance" as const, label: "Signed acceptance / contract", accept: "image/*,application/pdf" },
-];
-
-type Kind = (typeof FILE_KINDS)[number]["kind"];
-
-export type JobFileRow = {
-  id: string;
-  kind: string;
-  storage_path: string;
-  created_at: string;
+type UploadKind = {
+  key: string;
+  label: string;
+  accept: string;
+  docType: DocTypeCode;
+  entityType: DocEntityType;
+  entityId: string;
 };
 
-/** "Job files" card: Upload menu (pick the kind, then the file) and the list of files. */
-export function JobFilesPanel({ orderId, files }: { orderId: string; files: JobFileRow[] }) {
-  const [pending, start] = useTransition();
-  const [localFiles, setLocalFiles] = useState(files);
-  const inputs = useRef<Partial<Record<Kind, HTMLInputElement | null>>>({});
+/**
+ * "Job files" card. Files live in SharePoint through /documents:
+ *   - dispatch photos and other paperwork on the order (once it's an order),
+ *   - T&C proof (and other paperwork before conversion) on the quote.
+ */
+export function JobFilesPanel({
+  quoteId,
+  workshopOrderId,
+  files,
+  canDelete,
+}: {
+  quoteId: string;
+  /** Null while it's still a quote. */
+  workshopOrderId: string | null;
+  files: DocumentRow[];
+  canDelete: boolean;
+}) {
+  const { pending, run } = useRun();
+  const [removing, setRemoving] = useState<DocumentRow | null>(null);
+  const inputs = useRef<Record<string, HTMLInputElement | null>>({});
 
-  function upload(kind: Kind, file: File) {
-    start(async () => {
-      const form = new FormData();
-      form.set("file", file);
-      form.set("folder", "evidence");
-      form.set("path", `${orderId}/${kind}/${Date.now()}-${file.name}`);
-      const uploaded = await uploadFileAction(form);
-      if (!uploaded.success) {
-        toast.error(uploaded.error.message);
-        return;
-      }
-      const path = uploaded.data.path;
-      const result = await saveAttachmentAction({ order_id: orderId, kind, storage_path: path });
-      if (!result.success) {
-        toast.error(result.error.message);
-        return;
-      }
-      toast.success("File uploaded");
-      setLocalFiles((prev) => [{ id: result.data.id, kind, storage_path: path, created_at: new Date().toISOString() }, ...prev]);
-    });
-  }
+  const kinds: UploadKind[] = [
+    ...(workshopOrderId
+      ? [
+          {
+            key: "dispatch",
+            label: "Dispatch photo",
+            accept: "image/jpeg,image/png,image/heic,image/webp",
+            docType: "DISPATCH_PHOTO" as const,
+            entityType: "ORDER" as const,
+            entityId: workshopOrderId,
+          },
+        ]
+      : []),
+    {
+      key: "proof",
+      label: "T&C acceptance proof",
+      accept: "image/jpeg,image/png,application/pdf",
+      docType: "QUOTE_TNC_PROOF",
+      entityType: "QUOTE",
+      entityId: quoteId,
+    },
+    {
+      key: "other",
+      label: "Other paperwork",
+      accept: "image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt",
+      docType: "GENERIC",
+      entityType: workshopOrderId ? "ORDER" : "QUOTE",
+      entityId: workshopOrderId ?? quoteId,
+    },
+  ];
 
   return (
     <Panel>
@@ -77,18 +100,18 @@ export function JobFilesPanel({ orderId, files }: { orderId: string; files: JobF
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
-            {FILE_KINDS.map((k) => (
-              <DropdownMenuItem key={k.kind} onSelect={() => inputs.current[k.kind]?.click()}>
+            {kinds.map((k) => (
+              <DropdownMenuItem key={k.key} onSelect={() => inputs.current[k.key]?.click()}>
                 {k.label}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        {FILE_KINDS.map((k) => (
+        {kinds.map((k) => (
           <input
-            key={k.kind}
+            key={k.key}
             ref={(el) => {
-              inputs.current[k.kind] = el;
+              inputs.current[k.key] = el;
             }}
             type="file"
             accept={k.accept}
@@ -96,37 +119,80 @@ export function JobFilesPanel({ orderId, files }: { orderId: string; files: JobF
             aria-label={k.label}
             onChange={(e) => {
               const file = e.target.files?.[0];
-              if (file) upload(k.kind, file);
               e.target.value = "";
+              if (file) {
+                void run(() => uploadDocument(k.docType, k.entityType, k.entityId, file), `${file.name} uploaded`);
+              }
             }}
           />
         ))}
       </div>
 
       <div className="px-7 pt-4 pb-7">
-        {localFiles.length === 0 ? (
-          <p className="text-[15px] text-zinc-500">No files yet — dispatch photos appear here.</p>
+        {files.length === 0 ? (
+          <p className="text-[15px] text-zinc-500">No files yet. Dispatch photos appear here.</p>
         ) : (
           <ul className="grid gap-2">
-            {localFiles.map((row) => (
+            {files.map((row) => (
               <li key={row.id} className="flex items-start gap-3 rounded-xl border border-zinc-200 px-4 py-3">
                 <FileText aria-hidden className="mt-0.5 size-4 shrink-0 text-zinc-400" />
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <ToneBadge tone="neutral" className="capitalize">
-                      {row.kind.replaceAll("_", " ")}
-                    </ToneBadge>
-                    <span className="text-xs text-zinc-500">{formatDateTimeAu(row.created_at)}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ToneBadge tone="neutral">{DOC_TYPE_LABEL[row.docTypeCode] ?? row.docTypeCode}</ToneBadge>
+                    {row.storageStatus && row.storageStatus !== "stored" ? (
+                      <ToneBadge tone="warn" className="capitalize">{row.storageStatus}</ToneBadge>
+                    ) : null}
+                    <span className="text-xs text-zinc-500">{fileSize(row.sizeBytes)}</span>
                   </div>
-                  <p className="mt-1 truncate font-mono text-xs text-zinc-600" title={row.storage_path}>
-                    {row.storage_path.split("/").pop()}
-                  </p>
+                  {row.webUrl ? (
+                    <a
+                      href={row.webUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 inline-flex max-w-full items-center gap-1 text-[13px] font-medium brand-link"
+                      title={row.fileName}
+                    >
+                      <span className="truncate">{row.fileName}</span>
+                      <ExternalLink aria-hidden className="size-3 shrink-0" />
+                    </a>
+                  ) : (
+                    <p className="mt-1 truncate text-[13px] text-zinc-600" title={row.fileName}>
+                      {row.fileName}
+                    </p>
+                  )}
                 </div>
+                {canDelete ? (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 shrink-0 text-[#b42318] hover:bg-red-50 hover:text-[#b42318]"
+                    aria-label={`Delete ${row.fileName}`}
+                    disabled={pending}
+                    onClick={() => setRemoving(row)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                ) : null}
               </li>
             ))}
           </ul>
         )}
       </div>
+
+      <ConfirmDialog
+        open={!!removing}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title="Delete this file?"
+        body={`${removing?.fileName ?? "The file"} is removed from SharePoint and from this job.`}
+        confirmLabel="Delete"
+        destructive
+        pending={pending}
+        onConfirm={() => {
+          const row = removing;
+          if (!row) return;
+          void run(() => deleteDocument(row.id), "File deleted").then((ok) => ok && setRemoving(null));
+        }}
+      />
     </Panel>
   );
 }

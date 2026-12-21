@@ -4,6 +4,7 @@ import { clientPage, pageNotFound } from "@/lib/data/client-page";
 import Link from "next/link";
 import { asNumber, catalogLabel } from "@/lib/values";
 import { getOrderDetail } from "@/features/ops/api/orders-api";
+import { listKitsForQuotes } from "@/features/ops/api/kits-api";
 import { parseDimensions } from "@/features/catalog/dimensions-spec";
 import { PrintShell } from "@/features/documents/print-shell";
 import {
@@ -23,6 +24,9 @@ async function QuoteDocumentPage({
   const detail = await getOrderDetail(id);
   if (!detail) pageNotFound();
   const { order, items } = detail;
+  // Kit lines only carry the kit id, so load the kits to print what's inside them.
+  const kits = items.some((i) => !!i.kit_id) ? await listKitsForQuotes() : [];
+  const kitById = new Map(kits.map((kit) => [kit.id, kit]));
 
   const o = order as {
     order_number: string;
@@ -78,8 +82,12 @@ async function QuoteDocumentPage({
     const line = rate.amount * it.quantity;
     est += line;
     const { weight, length } = parseDimensions(cat?.dimensions);
+    const kit = raw.kit_id ? kitById.get(raw.kit_id) : undefined;
     return {
-      label: catalogLabel(it.equipment_catalog),
+      label: raw.kit_id ? `Kit: ${catalogLabel(it.equipment_catalog)}` : catalogLabel(it.equipment_catalog),
+      includes: kit
+        ? kit.items.map((part) => `${part.qty * it.quantity}× ${part.modelSku} ${part.modelName}`.trim()).join(", ")
+        : "",
       weight: weight || "—",
       length: length || "—",
       qty: it.quantity,
@@ -130,12 +138,12 @@ async function QuoteDocumentPage({
             </p>
             {o.purchase_order ? (
               <p>
-                <strong>Client PO:</strong> {o.purchase_order}
+                <strong>Customer PO:</strong> {o.purchase_order}
               </p>
             ) : null}
             {o.jobsite_name ? (
               <p>
-                <strong>Jobsite:</strong> {o.jobsite_name}
+                <strong>Site:</strong> {o.jobsite_name}
               </p>
             ) : null}
           </div>
@@ -145,7 +153,7 @@ async function QuoteDocumentPage({
           <thead>
             <tr>
               <th>Sub Category</th>
-              <th>Weight</th>
+              <th>WLL</th>
               <th>Length</th>
               <th>Qty</th>
               <th>Rate</th>
@@ -156,7 +164,12 @@ async function QuoteDocumentPage({
           <tbody>
             {rows.map((r, i) => (
               <tr key={i}>
-                <td>{r.label}</td>
+                <td>
+                  {r.label}
+                  {r.includes ? (
+                    <span className="mt-0.5 block text-xs text-[#5c6570]">Includes: {r.includes}</span>
+                  ) : null}
+                </td>
                 <td>{r.weight}</td>
                 <td>{r.length}</td>
                 <td>{r.qty}</td>
@@ -178,7 +191,7 @@ async function QuoteDocumentPage({
             <strong>{formatAud(gst)}</strong>
           </p>
           <p className="mt-2 flex justify-between gap-4 border-t border-[#d4d4d8] pt-2 text-base font-bold">
-            <span>Projected total</span>
+            <span>Projected total (inc GST)</span>
             <span>{formatAud(est + gst)}</span>
           </p>
         </div>

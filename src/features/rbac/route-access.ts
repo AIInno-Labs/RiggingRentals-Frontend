@@ -24,6 +24,7 @@ const DESK_PREFIXES = [
   "/clients",
   "/availability",
   "/catalog",
+  "/kits",
   "/logistics",
   "/maintenance",
   "/users",
@@ -74,10 +75,6 @@ export function canAccessPath(role: AppRole, pathname: string): boolean {
 
 export function canManageFleet(role: AppRole): boolean {
   return role === "super_admin";
-}
-
-export function canMutateLogistics(role: AppRole): boolean {
-  return role === "super_admin" || role === "workshop";
 }
 
 /**

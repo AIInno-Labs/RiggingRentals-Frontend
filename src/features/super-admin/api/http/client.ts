@@ -95,6 +95,8 @@ async function send<T>(method: string, path: string, options: RequestOptions): P
     if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
   });
 
+  // A FormData body (file upload) goes as multipart: the browser sets its own Content-Type.
+  const multipart = options.body instanceof FormData;
   let res: Response;
   try {
     res = await fetch(url, {
@@ -102,10 +104,15 @@ async function send<T>(method: string, path: string, options: RequestOptions): P
       cache: "no-store",
       headers: {
         Accept: "application/json",
-        "Content-Type": "application/json",
+        ...(multipart ? {} : { "Content-Type": "application/json" }),
         Authorization: `Bearer ${token}`,
       },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body:
+        options.body === undefined
+          ? undefined
+          : multipart
+            ? (options.body as FormData)
+            : JSON.stringify(options.body),
     });
   } catch {
     throw new ApiError("UNAVAILABLE", "The Rigg Rental API can't be reached.", 503);

@@ -1,6 +1,7 @@
 import { ApiError } from "@/features/super-admin/api/contract";
 import { request } from "@/features/super-admin/api/http/client";
 import { formatCatalogDimensions, parseDimensions } from "@/features/catalog/dimensions-spec";
+import { clearContactOverride, contactOverride, saveContactOverride } from "@/features/catalog/contact-overrides";
 
 type Page<T> = {
   content: T[];
@@ -26,6 +27,8 @@ type BackendCertificate = {
   certNo: string | null;
   certType: string | null;
   expiresOn: string | null;
+  /** File uploaded via POST /documents (INSTRUMENT_CERTIFICATE). */
+  documentId: string | null;
 };
 
 type BackendInstrument = {
@@ -122,8 +125,10 @@ export type ApiAssetRow = {
   certificate_type: string;
   certificate_expires_at: string | null;
   next_inspection_at: string | null;
-  certificate_file_path: string;
-  certificate_file_name: string;
+  /** The unit's current certificate (null when none on file). */
+  certificate_id: string | null;
+  /** Its file in /documents, if one was uploaded. */
+  certificate_document_id: string | null;
   modelSku: string;
   modelName: string;
   modelCategory: string;
@@ -234,8 +239,8 @@ export async function listAssets(): Promise<ApiAssetRow[]> {
         certificate_type: unit.certificate?.certType ?? "LOLER",
         certificate_expires_at: unit.certificate?.expiresOn ?? null,
         next_inspection_at: null,
-        certificate_file_path: "",
-        certificate_file_name: "",
+        certificate_id: unit.certificate?.id ?? null,
+        certificate_document_id: unit.certificate?.documentId ?? null,
         modelSku: unit.sku ?? model?.sku ?? "",
         modelName: unit.modelName ?? model?.name ?? "",
         modelCategory: model?.category ?? "",
@@ -350,6 +355,16 @@ export async function listClients(): Promise<ApiClientRow[]> {
     .sort((a, b) => a.company_name.localeCompare(b.company_name));
 }
 
+/** Live search by company name, for "as you type" customer matching (e.g. the enquiry form). */
+export async function searchClients(query: string): Promise<ApiClientRow[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const result = await request<Page<BackendCustomer>>("GET", "/customers", {
+    query: { q, page: 0, size: 8 },
+  });
+  return (result.content ?? []).map(toClient);
+}
+
 export async function getClient(id: string): Promise<ApiClientRow | null> {
   try {
     return toClient(await request<BackendCustomer>("GET", `/customers/${id}`));
@@ -357,6 +372,141 @@ export async function getClient(id: string): Promise<ApiClientRow | null> {
     if (error instanceof ApiError && error.code === "NOT_FOUND") return null;
     throw error;
   }
+}
+
+export type ApiContactRow = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  /** Kept in this browser until the backend has a mobile column (see contact-overrides.ts). */
+  mobile: string;
+  position: string;
+  primary: boolean;
+  /** Past contacts are turned off, never deleted, so old quotes and orders keep their name. */
+  active: boolean;
+};
+
+export type ContactInput = { name: string; email: string; phone: string; mobile: string; position: string };
+
+type BackendContact = {
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  /** Not sent by the backend yet. */
+  mobile?: string | null;
+  position: string | null;
+  primary: boolean | null;
+  /** Not sent by the backend yet. */
+  active?: boolean | null;
+};
+
+function toContact(row: BackendContact): ApiContactRow {
+  const local = contactOverride(row.id);
+  return {
+    id: row.id,
+    name: local?.name ?? row.name,
+    email: local?.email ?? text(row.email),
+    phone: local?.phone ?? text(row.phone),
+    mobile: local?.mobile ?? text(row.mobile),
+    position: local?.position ?? text(row.position),
+    primary: row.primary === true,
+    active: local?.active ?? row.active !== false,
+  };
+}
+
+/** True when the endpoint isn't on the server yet (unknown routes answer 404/405, or 409 "internal error"). */
+function notBuiltYet(error: unknown): boolean {
+  const { status, message } = (error ?? {}) as { status?: number; message?: string };
+  return status === 404 || status === 405 || status === 501 || (status === 409 && /internal error/i.test(message ?? ""));
+}
+
+/**
+ * Contacts on this customer, primary first. Turned-off contacts are left out
+ * unless `includeInactive` (the customer page lists them; pickers don't).
+ */
+export async function listClientContacts(
+  clientId: string,
+  { includeInactive = false }: { includeInactive?: boolean } = {},
+): Promise<ApiContactRow[]> {
+  const rows = await request<BackendContact[]>("GET", `/customers/${clientId}/contacts`);
+  const contacts = rows.map(toContact);
+  return includeInactive ? contacts : contacts.filter((contact) => contact.active);
+}
+
+/** Adds a contact to this customer. `primary: true` demotes whichever contact currently holds it. */
+export async function createClientContact(
+  clientId: string,
+  input: ContactInput & { primary: boolean },
+): Promise<ApiContactRow> {
+  const saved = await request<BackendContact>("POST", `/customers/${clientId}/contacts`, {
+    body: {
+      name: input.name,
+      email: input.email || null,
+      phone: input.phone || null,
+      mobile: input.mobile || null,
+      position: input.position || null,
+      primary: input.primary,
+    },
+  });
+  // The backend doesn't keep a mobile number yet: hold it in this browser.
+  if (input.mobile && saved.mobile === undefined) saveContactOverride(saved.id, { mobile: input.mobile });
+  return toContact(saved);
+}
+
+/** PUT /customers/{id}/contacts/{contactId} (planned). Kept in this browser until the backend has it. */
+export async function updateClientContact(
+  clientId: string,
+  contact: ApiContactRow,
+  input: ContactInput,
+): Promise<ApiContactRow> {
+  const body = {
+    name: input.name,
+    email: input.email || null,
+    phone: input.phone || null,
+    mobile: input.mobile || null,
+    position: input.position || null,
+  };
+  try {
+    const saved = await request<BackendContact>("PUT", `/customers/${clientId}/contacts/${contact.id}`, { body });
+    clearContactOverride(contact.id, ["name", "email", "phone", "position"]);
+    // Until the backend sends `mobile` back, the mobile stays in this browser.
+    if (saved.mobile !== undefined) clearContactOverride(contact.id, ["mobile"]);
+    else saveContactOverride(contact.id, { mobile: input.mobile });
+    return toContact(saved);
+  } catch (error) {
+    if (!notBuiltYet(error)) throw error;
+    saveContactOverride(contact.id, input);
+    return { ...contact, ...input };
+  }
+}
+
+/** PUT /customers/{id}/contacts/{contactId}/active (planned): turn a past contact off, or back on. */
+export async function setClientContactActive(
+  clientId: string,
+  contact: ApiContactRow,
+  active: boolean,
+): Promise<ApiContactRow> {
+  if (!active && contact.primary) throw new Error("Make another contact primary before turning this one off.");
+  try {
+    const saved = await request<BackendContact>("PUT", `/customers/${clientId}/contacts/${contact.id}/active`, {
+      body: { active },
+    });
+    clearContactOverride(contact.id, ["active"]);
+    return toContact(saved);
+  } catch (error) {
+    if (!notBuiltYet(error)) throw error;
+    saveContactOverride(contact.id, { active });
+    return { ...contact, active };
+  }
+}
+
+/** Makes an existing contact primary, demoting whichever one held it before. */
+export async function setPrimaryClientContact(clientId: string, contactId: string): Promise<ApiContactRow> {
+  return toContact(
+    await request<BackendContact>("PUT", `/customers/${clientId}/contacts/${contactId}/primary`),
+  );
 }
 
 export async function saveClient(
@@ -409,6 +559,7 @@ export async function createInquiry(input: {
   estimate_notes: string;
   estimated_value: number;
   status: string;
+  customer_id?: string;
 }): Promise<{ id: string }> {
   const saved = await request<BackendInquiry>("POST", "/inquiries", {
     body: {
@@ -421,6 +572,7 @@ export async function createInquiry(input: {
       estimationNotes: input.estimate_notes,
       estimatedValue: input.estimated_value,
       status: input.status === "new" ? "qualified" : input.status,
+      customerId: input.customer_id || null,
     },
   });
   return { id: saved.id };

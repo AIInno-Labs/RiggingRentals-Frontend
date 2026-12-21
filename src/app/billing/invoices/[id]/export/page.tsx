@@ -38,7 +38,7 @@ async function InvoiceExportPage({
           ← Invoice queue
         </Link>
       </div>
-      <PrintShell title={row.invoice_number} docLabel="Tax Invoice">
+      <PrintShell title={row.invoice_number} docLabel="Tax invoice">
         <div className="mb-4 grid gap-3 text-sm md:grid-cols-2">
           <div>
             <p className="font-semibold">Invoice to</p>
@@ -64,7 +64,7 @@ async function InvoiceExportPage({
               <strong>Order / Cust Job:</strong> {order?.purchase_order || "—"}
             </p>
             <p>
-              <strong>Jobsite:</strong> {order?.jobsite_name || "—"}
+              <strong>Site:</strong> {order?.jobsite_name || "—"}
             </p>
             <p>
               <strong>Payment due:</strong> {formatAuDate(row.payment_due_at)}
@@ -110,7 +110,7 @@ async function InvoiceExportPage({
         </table>
 
         <div className="mt-4 text-right text-sm">
-          <p>Subtotal: {formatAud(asNumber(row.subtotal))}</p>
+          <p>Subtotal (ex GST): {formatAud(asNumber(row.subtotal))}</p>
           {asNumber(row.discount_amount) > 0 ? (
             <p>Discount: −{formatAud(asNumber(row.discount_amount))}</p>
           ) : null}
@@ -119,7 +119,7 @@ async function InvoiceExportPage({
             {formatAud(asNumber(row.gst_amount))}
           </p>
           <p className="text-lg font-bold">
-            Invoice total: {formatAud(asNumber(row.total))}
+            Invoice total (inc GST): {formatAud(asNumber(row.total))}
           </p>
         </div>
 

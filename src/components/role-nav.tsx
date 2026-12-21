@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
+  Boxes,
   CalendarDays,
   CircleUser,
   ClipboardCheck,
@@ -36,6 +37,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "/availability": CalendarDays,
   "/logistics": Truck,
   "/catalog": Package,
+  "/kits": Boxes,
   "/workshop": ClipboardCheck,
   "/workshop/repairs": Wrench,
   "/maintenance": Hammer,
@@ -139,7 +141,7 @@ export function RoleNav({
     .filter((m) => m.minors.length > 0);
   const activeMajor = activeMajorForPath(majors, pathname);
   const showOpsHome = role === "super_admin" && majors.length > 1;
-  const home: NavLink = { href: "/", label: "Home", title: "Command center" };
+  const home: NavLink = { href: "/", label: "Home", title: "Dashboard" };
 
   if (variant === "bottom") {
     const bottomLinks: NavLink[] = [
