@@ -29,7 +29,6 @@ import { PendingLabel } from "@/components/spinner";
 import {
   BrandCheckbox,
   Field,
-  Segmented,
   SelectBox,
 } from "@/features/super-admin/components/common/form-parts";
 import { KitLineDialog, type KitLineItem, type KitLineModelOpt } from "@/features/kits/components/kit-line-dialog";
@@ -105,6 +104,15 @@ type Line = {
   line_notes?: string;
 };
 
+/** An ad-hoc charge: name, qty and a flat unit price - no catalog model or kit. */
+type CustomLine = {
+  id?: string;
+  name: string;
+  quantity: number;
+  unit_price: number;
+  line_notes?: string;
+};
+
 export type OrderBuilderInitial = {
   orderId: string;
   orderNumber: string;
@@ -114,6 +122,7 @@ export type OrderBuilderInitial = {
   damageWaiver: boolean;
   deposit: number;
   fuel: number;
+  discount?: number;
   notes: string;
   jobsite: string;
   deliveryAddress: string;
@@ -121,6 +130,7 @@ export type OrderBuilderInitial = {
   deliveryRequired: boolean;
   pickupRequired: boolean;
   lines: Line[];
+  customLines?: CustomLine[];
 };
 
 /** date input YYYY-MM-DD → ISO start/end of local day */
@@ -209,7 +219,12 @@ export function OrderBuilderForm({
     initial?.damageWaiver ?? false,
   );
   const [deposit, setDeposit] = useState(initial?.deposit ?? 0);
-  const [fuel, setFuel] = useState(initial?.fuel ?? 0);
+  // Fuel surcharge stays in the API/schema but is hidden from this form for now.
+  const [fuel] = useState(initial?.fuel ?? 0);
+  const [discount, setDiscount] = useState(initial?.discount ?? 0);
+  const [customLines, setCustomLines] = useState<CustomLine[]>(
+    initial?.customLines ?? [],
+  );
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [total, setTotal] = useState(0);
   const [jobsite, setJobsite] = useState(initial?.jobsite ?? "");
@@ -257,11 +272,24 @@ export function OrderBuilderForm({
   const windowQtyRef = useRef<Record<string, number> | null>(null);
 
   /* ---------- kits ---------- */
-  const [addMode, setAddMode] = useState<"models" | "kits">("models");
   const [pickKitId, setPickKitId] = useState("");
   const [pickKitQty, setPickKitQty] = useState("1");
   /** Index of the kit line open in "Edit kit for this quote". */
   const [kitEditIdx, setKitEditIdx] = useState<number | null>(null);
+  /** "Add item" menu: which inline picker/panel is showing, if any. */
+  const [addPanel, setAddPanel] = useState<"kit" | "custom" | null>(null);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const addMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    function onDoc(e: MouseEvent) {
+      if (!addMenuRef.current?.contains(e.target as Node)) {
+        setAddMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, []);
 
   function kitFreeMap(): Record<string, number> {
     if (windowQtyRef.current) return windowQtyRef.current;
@@ -313,6 +341,7 @@ export function OrderBuilderForm({
     damageWaiver,
     deposit,
     fuel,
+    discount,
     notes,
     jobsite,
     deliveryAddress,
@@ -325,8 +354,11 @@ export function OrderBuilderForm({
       l.catalog_id,
       l.quantity,
       l.rate_override ? l.daily_rate : null,
+      l.rate_override ? l.weekly_rate : null,
+      l.rate_override ? l.monthly_rate : null,
       l.line_notes ?? "",
     ]),
+    customLines: customLines.map((l) => [l.name, l.quantity, l.unit_price, l.line_notes ?? ""]),
   });
   const [baseline] = useState(snapshot);
   const dirty = snapshot !== baseline && !pending;
@@ -373,7 +405,14 @@ export function OrderBuilderForm({
     };
   }, [dirty]);
 
-  const estGrand = Math.round((total + fuel) * 100) / 100;
+  const customLinesTotal = customLines.reduce(
+    (s, l) => s + l.quantity * l.unit_price,
+    0,
+  );
+  const estGrand = Math.max(
+    0,
+    Math.round((total + customLinesTotal + fuel - discount) * 100) / 100,
+  );
 
   async function computeLine(
     line: Line,
@@ -533,6 +572,7 @@ export function OrderBuilderForm({
     });
     setPickKitId("");
     setPickKitQty("1");
+    setAddPanel(null);
     toast.success(`${kit.name} added`);
   }
 
@@ -688,8 +728,17 @@ export function OrderBuilderForm({
           monthly_rate: l.monthly_rate,
           rate_override: l.rate_override === true,
         }));
-      if (items.length === 0) {
-        toast.error("Add a kit, or an equipment line with a category");
+      const customItems = customLines
+        .filter((l) => l.name.trim())
+        .map((l) => ({
+          ...(l.id ? { id: l.id } : {}),
+          name: l.name.trim(),
+          qty: clampQty(String(l.quantity)),
+          unit_price: clampNonNeg(String(l.unit_price)),
+          line_notes: l.line_notes ?? "",
+        }));
+      if (items.length === 0 && customItems.length === 0) {
+        toast.error("Add a kit, an equipment line, or a custom charge");
         return;
       }
       // Quotes never block stock: short lines are only a warning (checked again when confirming).
@@ -716,6 +765,8 @@ export function OrderBuilderForm({
         delivery_required: deliveryRequired,
         pickup_required: pickupRequired,
         items,
+        discount_amount: clampNonNeg(String(discount)),
+        custom_items: customItems,
       };
       const result = initial
         ? await updateDraftOrderAction({
@@ -999,7 +1050,7 @@ export function OrderBuilderForm({
                   </h3>
                   <p className="mt-0.5 text-sm text-zinc-500">
                     {kits.length
-                      ? "Add single models, ready-made kits, or both."
+                      ? "Add single models, ready-made kits, custom charges, or all three."
                       : "Category first; pick the model to lock in rates."}
                     {startAt && endAt ? (
                       <>
@@ -1014,44 +1065,83 @@ export function OrderBuilderForm({
                     ) : null}
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {activeKits.length ? (
-                    <Segmented<"models" | "kits">
-                      size="lg"
-                      ariaLabel="Add"
-                      value={addMode}
-                      onChange={setAddMode}
-                      options={[
-                        { value: "models", label: "Single models" },
-                        { value: "kits", label: "Kits" },
-                      ]}
+                <div className="relative" ref={addMenuRef}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className={SA_BUTTON.outline}
+                    aria-expanded={addMenuOpen}
+                    aria-haspopup="menu"
+                    onClick={() => setAddMenuOpen((open) => !open)}
+                  >
+                    <Plus className="size-4" /> Add item
+                    <ChevronDown
+                      className={cn(
+                        "size-4 transition-transform",
+                        addMenuOpen && "rotate-180",
+                      )}
                     />
-                  ) : null}
-                  {addMode === "models" || !activeKits.length ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className={SA_BUTTON.outline}
-                      onClick={() => {
-                        setLines([
-                          ...linesRef.current,
-                          {
-                            category: "",
-                            catalog_id: "",
-                            quantity: 1,
-                            line_notes: "",
-                          },
-                        ]);
-                        setOpenLine(linesRef.current.length);
-                      }}
+                  </Button>
+                  {addMenuOpen ? (
+                    <div
+                      role="menu"
+                      className={cn(DROPDOWN, "right-0 w-56")}
                     >
-                      <Plus className="size-4" /> Add line
-                    </Button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="block w-full px-3.5 py-2.5 text-left text-sm font-medium text-brand-ink hover:bg-zinc-50"
+                        onClick={() => {
+                          setAddMenuOpen(false);
+                          setAddPanel(null);
+                          setLines([
+                            ...linesRef.current,
+                            {
+                              category: "",
+                              catalog_id: "",
+                              quantity: 1,
+                              line_notes: "",
+                            },
+                          ]);
+                          setOpenLine(linesRef.current.length);
+                        }}
+                      >
+                        Single line
+                      </button>
+                      {activeKits.length ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="block w-full px-3.5 py-2.5 text-left text-sm font-medium text-brand-ink hover:bg-zinc-50"
+                          onClick={() => {
+                            setAddMenuOpen(false);
+                            setAddPanel("kit");
+                          }}
+                        >
+                          Kit
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="block w-full px-3.5 py-2.5 text-left text-sm font-medium text-brand-ink hover:bg-zinc-50"
+                        onClick={() => {
+                          setAddMenuOpen(false);
+                          setAddPanel("custom");
+                          setCustomLines((rows) => [
+                            ...rows,
+                            { name: "", quantity: 1, unit_price: 0, line_notes: "" },
+                          ]);
+                        }}
+                      >
+                        Custom
+                      </button>
+                    </div>
                   ) : null}
                 </div>
               </div>
 
-              {addMode === "kits" && activeKits.length ? (
+              {addPanel === "kit" && activeKits.length ? (
                 <div className="mx-7 mb-5 rounded-xl border border-zinc-200 bg-zinc-50/60 px-5 pt-4 pb-4">
                   <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_96px_auto]">
                     <Field label="Kit" htmlFor="q-kit" className="mb-0">
@@ -1098,22 +1188,104 @@ export function OrderBuilderForm({
                 </div>
               ) : null}
 
-              <div className="px-7 pb-7">
-                <div
-                  className={cn(
-                    LINE_GRID,
-                    "hidden border-b border-zinc-200 pb-3 text-[11px] font-semibold tracking-[0.08em] text-zinc-500 uppercase md:grid",
-                  )}
-                >
-                  <span>Category</span>
-                  <span>Model</span>
-                  <span>Qty</span>
-                  <span>Daily</span>
-                  <span>Weekly</span>
-                  <span>Monthly</span>
-                  <span>Free</span>
-                  <span className="sr-only">Details</span>
+              {customLines.length ? (
+                <div className="mx-7 mb-5 rounded-xl border border-zinc-200 bg-zinc-50/60 px-5 pt-4 pb-4">
+                  <p className="mb-3 text-sm font-semibold text-brand-ink">
+                    Custom charges
+                  </p>
+                  <div className="grid gap-3">
+                    {customLines.map((item, idx) => (
+                      <div
+                        key={idx}
+                        className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_88px_120px_auto]"
+                      >
+                        <Field label="Name" htmlFor={`q-custom-name-${idx}`} className="mb-0">
+                          <Input
+                            id={`q-custom-name-${idx}`}
+                            value={item.name}
+                            placeholder="e.g. Delivery labour"
+                            className="h-11 w-full bg-white"
+                            onChange={(e) => {
+                              const copy = [...customLines];
+                              copy[idx] = { ...item, name: e.target.value };
+                              setCustomLines(copy);
+                            }}
+                          />
+                        </Field>
+                        <Field label="Qty" htmlFor={`q-custom-qty-${idx}`} className="mb-0">
+                          <Input
+                            id={`q-custom-qty-${idx}`}
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={item.quantity}
+                            className="h-11 w-full bg-white tabular-nums"
+                            onChange={(e) => {
+                              const copy = [...customLines];
+                              copy[idx] = {
+                                ...item,
+                                quantity: clampQty(e.target.value, item.quantity),
+                              };
+                              setCustomLines(copy);
+                            }}
+                          />
+                        </Field>
+                        <Field label="Price" htmlFor={`q-custom-price-${idx}`} className="mb-0">
+                          <MoneyInput
+                            id={`q-custom-price-${idx}`}
+                            value={item.unit_price}
+                            onChange={(raw) => {
+                              const copy = [...customLines];
+                              copy[idx] = {
+                                ...item,
+                                unit_price: clampNonNeg(raw, item.unit_price),
+                              };
+                              setCustomLines(copy);
+                            }}
+                          />
+                        </Field>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className={cn(SA_BUTTON.danger, "h-11")}
+                          aria-label="Remove custom charge"
+                          onClick={() => {
+                            setCustomLines(customLines.filter((_, i) => i !== idx));
+                          }}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-3 text-[13px] text-zinc-500">
+                    A flat charge (qty × price) - not tied to a catalog model or kit.
+                  </p>
                 </div>
+              ) : null}
+
+              <div className="px-7 pb-7">
+                {lines.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-zinc-300 px-5 py-6 text-center text-sm text-zinc-500">
+                    No equipment lines yet — use &quot;Add item&quot; above to add one.
+                  </p>
+                ) : (
+                  <div
+                    className={cn(
+                      LINE_GRID,
+                      "hidden border-b border-zinc-200 pb-3 text-[11px] font-semibold tracking-[0.08em] text-zinc-500 uppercase md:grid",
+                    )}
+                  >
+                    <span>Category</span>
+                    <span>Model</span>
+                    <span>Qty</span>
+                    <span>Daily</span>
+                    <span>Weekly</span>
+                    <span>Monthly</span>
+                    <span>Free</span>
+                    <span className="sr-only">Details</span>
+                  </div>
+                )}
 
                 {lines.map((line, idx) => {
                   const selected = catalogMap.get(line.catalog_id);
@@ -1143,11 +1315,7 @@ export function OrderBuilderForm({
                         onEdit={() => setKitEditIdx(idx)}
                         onRemove={() => {
                           const next = linesRef.current.filter((_, i) => i !== idx);
-                          setLines(
-                            next.length
-                              ? next
-                              : [{ category: "", catalog_id: "", quantity: 1, line_notes: "" }],
-                          );
+                          setLines(next);
                           setOpenLine(null);
                           const sum = next.reduce((s, l) => s + (l.rate ?? 0) * l.quantity, 0);
                           setTotal(Math.round(sum * 100) / 100);
@@ -1393,12 +1561,70 @@ export function OrderBuilderForm({
                           />
                         </label>
 
-                        <Cell label="Weekly">
-                          {line.weekly_rate ? money(line.weekly_rate) : "—"}
-                        </Cell>
-                        <Cell label="Monthly">
-                          {line.monthly_rate ? money(line.monthly_rate) : "—"}
-                        </Cell>
+                        <label className="grid min-w-0 gap-1">
+                          <span className="text-xs text-zinc-500 md:sr-only">
+                            Weekly
+                          </span>
+                          <Input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={line.weekly_rate ? line.weekly_rate : ""}
+                            placeholder="—"
+                            title={
+                              line.rate_override
+                                ? "Rate changed for this quote"
+                                : "Rate from the catalogue — type to change"
+                            }
+                            className={cn(
+                              "h-10 w-full min-w-0 rounded-lg bg-white px-2 text-sm tabular-nums",
+                              line.rate_override && "border-brand-ink",
+                            )}
+                            onChange={(e) => {
+                              const weekly_rate = clampNonNeg(
+                                e.target.value,
+                                line.weekly_rate ?? 0,
+                              );
+                              void refreshLine(idx, {
+                                ...line,
+                                weekly_rate,
+                                rate_override: true,
+                              });
+                            }}
+                          />
+                        </label>
+                        <label className="grid min-w-0 gap-1">
+                          <span className="text-xs text-zinc-500 md:sr-only">
+                            Monthly
+                          </span>
+                          <Input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={line.monthly_rate ? line.monthly_rate : ""}
+                            placeholder="—"
+                            title={
+                              line.rate_override
+                                ? "Rate changed for this quote"
+                                : "Rate from the catalogue — type to change"
+                            }
+                            className={cn(
+                              "h-10 w-full min-w-0 rounded-lg bg-white px-2 text-sm tabular-nums",
+                              line.rate_override && "border-brand-ink",
+                            )}
+                            onChange={(e) => {
+                              const monthly_rate = clampNonNeg(
+                                e.target.value,
+                                line.monthly_rate ?? 0,
+                              );
+                              void refreshLine(idx, {
+                                ...line,
+                                monthly_rate,
+                                rate_override: true,
+                              });
+                            }}
+                          />
+                        </label>
                         <Cell label="Free">
                           {!line.catalog_id ? (
                             <ToneBadge tone="neutral">—</ToneBadge>
@@ -1475,9 +1701,7 @@ export function OrderBuilderForm({
                               type="button"
                               variant="outline"
                               className={cn(SA_BUTTON.danger, "mr-auto")}
-                              disabled={lines.length <= 1}
                               onClick={() => {
-                                if (linesRef.current.length <= 1) return;
                                 const next = linesRef.current.filter(
                                   (_, i) => i !== idx,
                                 );
@@ -1519,13 +1743,6 @@ export function OrderBuilderForm({
                       id="q-deposit"
                       value={deposit}
                       onChange={(raw) => setDeposit(clampNonNeg(raw, deposit))}
-                    />
-                  </Field>
-                  <Field label="Fuel surcharge" htmlFor="q-fuel">
-                    <MoneyInput
-                      id="q-fuel"
-                      value={fuel}
-                      onChange={(raw) => setFuel(clampNonNeg(raw, fuel))}
                     />
                   </Field>
                 </div>
@@ -1618,11 +1835,22 @@ export function OrderBuilderForm({
                   className="grid-cols-[120px_minmax(0,1fr)]"
                   rows={[
                     ["Equipment", money(total)],
-                    ["Fuel surcharge", fuel > 0 ? money(fuel) : ""],
+                    ...(customLines.length
+                      ? ([["Custom charges", money(customLinesTotal)]] as [string, string][])
+                      : []),
                     ["Deposit", deposit > 0 ? `${money(deposit)} (held)` : ""],
                     ["GST", ""],
                   ]}
                 />
+                <div className="mt-5 border-t border-zinc-200 pt-5">
+                  <Field label="Discount" htmlFor="q-discount" hint="A flat amount off the whole quote">
+                    <MoneyInput
+                      id="q-discount"
+                      value={discount}
+                      onChange={(raw) => setDiscount(clampNonNeg(raw, discount))}
+                    />
+                  </Field>
+                </div>
                 <div className="mt-6 flex items-end justify-between gap-3">
                   <span className="font-semibold text-brand-ink">
                     Estimate total

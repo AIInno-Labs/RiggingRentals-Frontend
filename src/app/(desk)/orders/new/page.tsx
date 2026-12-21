@@ -107,6 +107,7 @@ async function NewOrderPage({
         damageWaiver: opened.order.damage_waiver,
         deposit: asNumber(opened.order.security_deposit),
         fuel: asNumber(opened.order.fuel_surcharge),
+        discount: asNumber(opened.order.discount_amount),
         notes: opened.order.quote_notes || opened.order.notes || "",
         jobsite: opened.order.jobsite_name ?? "",
         deliveryAddress: opened.order.delivery_address ?? "",
@@ -144,6 +145,13 @@ async function NewOrderPage({
           query: item.equipment_catalog?.sku
             ? `${item.equipment_catalog.sku} — ${item.equipment_catalog.name}`
             : "",
+        })),
+        customLines: opened.custom_items.map((item) => ({
+          id: item.id ?? undefined,
+          name: item.name,
+          quantity: item.qty,
+          unit_price: asNumber(item.unit_price),
+          line_notes: item.line_notes ?? "",
         })),
       }
     : undefined;

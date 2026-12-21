@@ -263,6 +263,8 @@ export type OrderRecord = {
   hire_accepted_method: string;
   delivery_required: boolean;
   pickup_required: boolean;
+  /** A flat amount off the whole quote, before fuel/deposit. */
+  discount_amount: number;
   clients: OrderClient | null;
   /** Every serial picked (a pre pick order then shows "ready to dispatch"). */
   fully_picked: boolean;
@@ -351,9 +353,21 @@ export type AssignmentRecord = {
   } | null;
 };
 
+/** An ad-hoc charge - name, qty and a flat unit price, no catalog model or kit. */
+export type CustomItemRecord = {
+  id: string | null;
+  name: string;
+  qty: number;
+  unit_price: number;
+  line_total: number;
+  line_notes: string;
+  sort_order: number | null;
+};
+
 export type OrderDetail = {
   order: OrderRecord;
   items: OrderItemRecord[];
+  custom_items: CustomItemRecord[];
   /** Always empty here; the desk reads serials from GET /orders/{id} (workshop-api getOrder). */
   assignments: AssignmentRecord[];
 };
@@ -400,6 +414,18 @@ export type QuoteDraftInput = {
   delivery_required: boolean;
   pickup_required: boolean;
   items: QuoteDraftLine[];
+  /** A flat amount off the whole quote, before fuel/deposit. */
+  discount_amount: number;
+  custom_items: QuoteDraftCustomItem[];
+};
+
+/** An ad-hoc charge: name, qty and a flat unit price - no catalog model or kit. */
+export type QuoteDraftCustomItem = {
+  id?: string;
+  name: string;
+  qty: number;
+  unit_price: number;
+  line_notes: string;
 };
 
 /** One model on a kit line's own composition, as sent/held by the form. */
@@ -457,6 +483,7 @@ export async function createQuoteDraft(
   });
   try {
     await syncLines(saved.id, [], lines);
+    await syncCustomLines(saved.id, [], input.custom_items);
   } catch (error) {
     const reason = error instanceof Error ? error.message : "a line could not be saved";
     return { id: saved.id, order_number: saved.quoteNo, incomplete: reason };
@@ -478,6 +505,7 @@ export async function updateQuoteDraft(
     body: headerForDraft(current, input),
   });
   await syncLines(id, current.lines ?? [], lines);
+  await syncCustomLines(id, current.customLines ?? [], input.custom_items);
   return { id: saved.id, order_number: displayNumber(saved) };
 }
 
@@ -610,6 +638,17 @@ type BackendQuoteLine = {
   sortOrder: number | null;
 };
 
+/** An ad-hoc charge: name, qty and a flat unit price. */
+type BackendCustomLineItem = {
+  id: string;
+  name: string;
+  qty: number;
+  unitPrice: number;
+  lineTotal: number;
+  lineNotes: string | null;
+  sortOrder: number | null;
+};
+
 type BackendQuote = {
   id: string;
   quoteNo: string;
@@ -634,7 +673,9 @@ type BackendQuote = {
   tncAcceptedAt: string | null;
   orderId: string | null;
   orderNo: string | null;
+  discountAmount: number | null;
   lines?: BackendQuoteLine[];
+  customLines?: BackendCustomLineItem[];
 };
 
 type LineRefs = {
@@ -749,8 +790,18 @@ function toDetail(quote: BackendQuote, client: ApiClientRow | null, facts: Map<s
       hire_accepted_method: text(quote.tncAcceptedVia),
       delivery_required: quote.deliveryRequired !== false,
       pickup_required: quote.pickupRequired !== false,
+      discount_amount: money(quote.discountAmount),
       clients: toClient(client),
     },
+    custom_items: (quote.customLines ?? []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      qty: item.qty,
+      unit_price: money(item.unitPrice),
+      line_total: money(item.lineTotal),
+      line_notes: text(item.lineNotes),
+      sort_order: item.sortOrder,
+    })),
     items: (quote.lines ?? []).map((line) => ({
       id: line.id,
       order_id: quote.id,
@@ -814,6 +865,7 @@ function headerForDraft(current: BackendQuote | null, input: QuoteDraftInput) {
     quoteNotes: input.notes,
     jobNotes: current?.jobNotes ?? null,
     validUntil: current?.validUntil ?? null,
+    discountAmount: input.discount_amount,
   };
 }
 
@@ -1014,6 +1066,41 @@ async function syncLines(quoteId: string, current: BackendQuoteLine[], lines: Re
   for (const line of current) {
     if (!kept.has(line.id)) {
       await request("DELETE", `/quotes/${quoteId}/lines/${line.id}`);
+    }
+  }
+}
+
+/** Makes the quote's custom line items (ad-hoc charges) match the form, same add/update-then-remove order as syncLines. */
+async function syncCustomLines(quoteId: string, current: BackendCustomLineItem[], items: QuoteDraftCustomItem[]) {
+  const byId = new Map(current.map((item) => [item.id, item]));
+  const kept = new Set<string>();
+  for (const [index, item] of items.entries()) {
+    const saved = item.id ? byId.get(item.id) : undefined;
+    const body = {
+      name: item.name,
+      qty: item.qty,
+      unitPrice: item.unit_price,
+      lineNotes: item.line_notes,
+      sortOrder: index,
+    };
+    if (saved) {
+      kept.add(saved.id);
+      const unchanged =
+        saved.name === body.name &&
+        saved.qty === body.qty &&
+        saved.unitPrice === body.unitPrice &&
+        (saved.lineNotes ?? "") === body.lineNotes &&
+        (saved.sortOrder ?? 0) === body.sortOrder;
+      if (!unchanged) {
+        await request("PUT", `/quotes/${quoteId}/custom-lines/${saved.id}`, { body });
+      }
+    } else {
+      await request("POST", `/quotes/${quoteId}/custom-lines`, { body });
+    }
+  }
+  for (const item of current) {
+    if (!kept.has(item.id)) {
+      await request("DELETE", `/quotes/${quoteId}/custom-lines/${item.id}`);
     }
   }
 }
